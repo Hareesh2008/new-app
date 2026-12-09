@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -28,6 +30,23 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _derive_unique_username(db: Session, email: str) -> str:
+    """Derive a clean, unique username from an email local-part when not supplied."""
+    local = email.split("@", 1)[0].lower()
+    base = re.sub(r"[^a-z0-9_.-]+", "_", local).strip("_.-") or "student"
+    if len(base) < 3:
+        base = f"{base}_user"
+    base = base[:24]
+    candidate = base
+    suffix = 1
+    while (
+        db.scalar(select(User.id).where(func.lower(User.username) == candidate.lower())) is not None
+    ):
+        candidate = f"{base[:20]}_{suffix}"
+        suffix += 1
+    return candidate
+
+
 @router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
 def register_user(
     payload: UserRegister,
@@ -36,17 +55,23 @@ def register_user(
     db: Session = Depends(get_db),
 ) -> AuthTokenResponse:
     """Register a new student account and issue a session cookie + JWT."""
+    resolved_username = payload.username or _derive_unique_username(db, payload.email)
     existing = db.scalar(
-        select(User).where(or_(User.username == payload.username, User.email == payload.email))
+        select(User).where(
+            or_(
+                func.lower(User.username) == resolved_username.lower(),
+                func.lower(User.email) == payload.email.lower(),
+            )
+        )
     )
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Username or email is already registered.",
+            detail="An account with that email or username already exists.",
         )
 
     user = User(
-        username=payload.username,
+        username=resolved_username,
         email=payload.email,
         full_name=payload.full_name,
         hashed_password=hash_password(payload.password),
@@ -61,7 +86,7 @@ def register_user(
     set_auth_cookie(response, token)
     return AuthTokenResponse(
         access_token=token,
-        redirect_to=sanitize_redirect_target(next_url),
+        redirect_to=sanitize_redirect_target(next_url, default="/dashboard"),
         user=UserOut.model_validate(user),
     )
 
@@ -74,16 +99,24 @@ def login_user(
     next_url: str | None = Query(default=None, alias="next"),
     db: Session = Depends(get_db),
 ) -> AuthTokenResponse:
-    """Authenticate an existing user with rate limiting."""
+    """Authenticate an existing user by email or username with rate limiting."""
     settings = get_settings()
-    rate_key = f"login:{_client_ip(request)}:{payload.username.lower()}"
+    identifier = payload.login_identifier
+    rate_key = f"login:{_client_ip(request)}:{identifier.lower()}"
     login_rate_limiter.check(
         key=rate_key,
         max_requests=settings.login_rate_limit_max,
         window_seconds=settings.login_rate_limit_window_seconds,
     )
 
-    user = db.scalar(select(User).where(User.username == payload.username))
+    user = db.scalar(
+        select(User).where(
+            or_(
+                func.lower(User.email) == identifier.lower(),
+                func.lower(User.username) == identifier.lower(),
+            )
+        )
+    )
     if (
         user is None
         or not user.is_active
@@ -91,11 +124,17 @@ def login_user(
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password.",
+            detail="Invalid email or password. Please check your credentials and try again.",
         )
 
-    token = create_access_token(user_id=user.id, username=user.username, role=user.role)
-    set_auth_cookie(response, token)
+    ttl_minutes = 7 * 24 * 60 if payload.remember_me else settings.access_token_expire_minutes
+    token = create_access_token(
+        user_id=user.id,
+        username=user.username,
+        role=user.role,
+        expires_minutes=ttl_minutes,
+    )
+    set_auth_cookie(response, token, max_age_seconds=ttl_minutes * 60)
     default_target = "/admin" if user.role == "admin" else "/dashboard"
     return AuthTokenResponse(
         access_token=token,

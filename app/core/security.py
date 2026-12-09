@@ -52,11 +52,21 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int, username: str, role: str) -> str:
+def create_access_token(
+    user_id: int,
+    username: str,
+    role: str,
+    expires_minutes: int | None = None,
+) -> str:
     """Create a signed JWT access token for the authenticated user."""
     settings = get_settings()
     now = datetime.now(UTC)
-    expire = now + timedelta(minutes=settings.access_token_expire_minutes)
+    ttl_minutes = (
+        expires_minutes
+        if expires_minutes is not None
+        else settings.access_token_expire_minutes
+    )
+    expire = now + timedelta(minutes=ttl_minutes)
     payload = {
         "sub": str(user_id),
         "username": username,
@@ -79,16 +89,25 @@ def decode_access_token(token: str) -> dict:
         ) from exc
 
 
-def set_auth_cookie(response: Response, token: str) -> None:
+def set_auth_cookie(
+    response: Response,
+    token: str,
+    max_age_seconds: int | None = None,
+) -> None:
     """Attach the signed session token as an HttpOnly cookie."""
     settings = get_settings()
+    max_age = (
+        max_age_seconds
+        if max_age_seconds is not None
+        else settings.access_token_expire_minutes * 60
+    )
     response.set_cookie(
         key=settings.cookie_name,
         value=token,
         httponly=True,
         secure=settings.cookie_secure,
         samesite="lax",
-        max_age=settings.access_token_expire_minutes * 60,
+        max_age=max_age,
         path="/",
     )
 

@@ -103,13 +103,15 @@ def create_app() -> FastAPI:
     application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
     @application.get("/", include_in_schema=False)
-    @application.get("/about", include_in_schema=False)
-    @application.get("/how-it-works", include_in_schema=False)
     @application.get("/login", include_in_schema=False)
     @application.get("/register", include_in_schema=False)
-    @application.get("/gallery", include_in_schema=False)
-    def serve_public_pages() -> FileResponse:
-        """Serve public pages (landing, how-it-works, login, register, found gallery)."""
+    def serve_auth_entry(
+        current_user: User | None = Depends(get_optional_user),
+    ) -> Response:
+        """Show Login/Register first when logged out; redirect authenticated users to app."""
+        if current_user is not None:
+            target = "/admin" if current_user.role == "admin" else "/dashboard"
+            return RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
         return FileResponse(static_dir / "index.html")
 
     def _serve_protected_page(
@@ -130,6 +132,25 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_403_FORBIDDEN,
             )
         return FileResponse(static_dir / "index.html")
+
+    @application.get("/gallery", include_in_schema=False)
+    def serve_gallery_page(
+        current_user: User | None = Depends(get_optional_user),
+    ) -> Response:
+        """Serve campus found gallery or redirect unauthenticated users to /login."""
+        return _serve_protected_page(
+            "/gallery", "Please log in to browse found campus items", current_user
+        )
+
+    @application.get("/about", include_in_schema=False)
+    @application.get("/how-it-works", include_in_schema=False)
+    def serve_about_page(
+        current_user: User | None = Depends(get_optional_user),
+    ) -> Response:
+        """Serve authenticated overview or redirect unauthenticated users to /login."""
+        return _serve_protected_page(
+            "/dashboard", "Please log in to access Lost & Found Detective", current_user
+        )
 
     @application.get("/dashboard", include_in_schema=False)
     def serve_dashboard_page(
