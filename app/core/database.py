@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from pathlib import Path
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -15,7 +16,11 @@ class Base(DeclarativeBase):
 
 
 def _build_engine(database_url: str):
-    """Create SQLAlchemy engine with SQLite foreign-key enforcement when applicable."""
+    """Create SQLAlchemy engine with SQLite directory creation and FK enforcement."""
+    if database_url.startswith("sqlite:///") and ":memory:" not in database_url:
+        raw_path = database_url.removeprefix("sqlite:///")
+        if raw_path:
+            Path(raw_path).parent.mkdir(parents=True, exist_ok=True)
     connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
     eng = create_engine(database_url, connect_args=connect_args, future=True)
     if database_url.startswith("sqlite"):
@@ -80,9 +85,10 @@ def _migrate_sqlite_columns(target_engine) -> None:
                     )
 
 
-def init_db() -> None:
+def init_db(target_engine=None) -> None:
     """Create all database tables and migrate missing columns on existing SQLite DBs."""
     import app.models  # noqa: F401 - register ORM models before create_all
 
-    Base.metadata.create_all(bind=engine)
-    _migrate_sqlite_columns(engine)
+    active_engine = target_engine or engine
+    Base.metadata.create_all(bind=active_engine)
+    _migrate_sqlite_columns(active_engine)

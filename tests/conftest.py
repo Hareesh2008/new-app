@@ -31,6 +31,7 @@ def reset_env_and_caches(
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("SECRET_KEY", "test-deterministic-jwt-key-not-for-prod")
     monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setenv("AUTO_SEED_EMPTY_DB", "false")
     get_settings.cache_clear()
     GeminiClient.clear_cache()
     login_rate_limiter.reset()

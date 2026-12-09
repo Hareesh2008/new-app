@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import secrets
 from functools import lru_cache
 from pathlib import Path
@@ -156,9 +157,24 @@ class Settings(BaseSettings):
     app_name: str = "Lost & Found Detective"
     app_env: str = "development"
     log_level: str = "INFO"
+    port: int = Field(default=8080, ge=1, le=65535)
+    auto_seed_empty_db: bool = True
 
     # Ephemeral fallback ensures no secret is hardcoded while allowing local runs.
     secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+
+    @model_validator(mode="after")
+    def apply_production_tmp_defaults(self) -> Settings:
+        """Use /tmp storage in production unless explicitly overridden via env vars."""
+        is_prod = self.app_env.strip().lower() == "production" or bool(
+            os.getenv("K_SERVICE", "").strip()
+        )
+        if is_prod:
+            if not os.getenv("DATABASE_URL", "").strip():
+                self.database_url = "sqlite:////tmp/lost_found.db"
+            if not os.getenv("UPLOAD_DIR", "").strip():
+                self.upload_dir = "/tmp/uploads"
+        return self
 
     @model_validator(mode="after")
     def ensure_non_empty_secret(self) -> Settings:

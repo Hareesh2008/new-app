@@ -101,6 +101,38 @@ Open **http://127.0.0.1:8000** in your browser.
 
 ---
 
+## Deployment (Google Cloud Run)
+
+**Live Demo URL:** `<CLOUD_RUN_SERVICE_URL_PLACEHOLDER>`
+
+### Deploy to Cloud Run
+```bash
+# 1. Authenticate and select your Google Cloud project
+gcloud config set project YOUR_GCP_PROJECT_ID
+
+# 2. Build and deploy from source using Dockerfile + .gcloudignore
+gcloud run deploy lost-found-detective \
+  --source . \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --set-env-vars "APP_ENV=production,COOKIE_SECURE=true" \
+  --set-env-vars "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+```
+
+### Environment Variables
+| Variable | Required | Default / Cloud Run Behavior |
+| --- | --- | --- |
+| `PORT` | Set by Cloud Run | Defaults to `8080`; container binds `0.0.0.0:${PORT:-8080}`. |
+| `SECRET_KEY` | Recommended | Signs JWT/session cookies (ephemeral fallback if omitted). |
+| `APP_ENV` | `production` | When `production` (or `K_SERVICE` is set), stores SQLite DB at `/tmp/lost_found.db` and uploads at `/tmp/uploads`. |
+| `DATABASE_URL` | Optional | Overrides the SQLite path (e.g. external Postgres for persistent production data). |
+| `GEMINI_API_KEY` | Optional | Enables AI-enhanced image/description/verification; leave blank for Local mode. |
+| `COOKIE_SECURE` | `true` on HTTPS | Enable secure cookies behind Cloud Run HTTPS termination. |
+
+> **Ephemeral Storage Assumption:** On Cloud Run, `/tmp` is an in-memory/ephemeral filesystem scoped per container instance. On startup, the app creates `/tmp/uploads` and SQLite tables and automatically seeds the demo users (`student_a`, `student_b`, `admin`) and black-wallet scenario when the database is empty. For persistent multi-instance storage, configure an external `DATABASE_URL` (e.g. Cloud SQL Postgres) and object storage (Cloud Storage).
+
+---
+
 ## 5. Demo Walkthrough (< 2 Minutes)
 
 Demo credentials created by `python -m app.services.demo_seed` or the **Demo Data** / Judge Quick Login buttons:

@@ -23,20 +23,27 @@ from app.api.items import router as items_router
 from app.api.matches import router as matches_router
 from app.api.notifications import router as notifications_router
 from app.core.config import CAMPUS_LOCATIONS, ITEM_CATEGORIES, get_settings
-from app.core.database import get_db, init_db
+from app.core.database import SessionLocal, get_db, init_db
 from app.core.logging import logger
 from app.core.security import get_optional_user, sanitize_redirect_target
 from app.models.item import ItemReport
 from app.models.match import Match
 from app.models.user import User
+from app.services.demo_seed import seed_black_wallet_demo
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize database tables and upload directory on startup."""
+    """Initialize upload directory, database tables, and demo seed if empty."""
     settings = get_settings()
     settings.upload_path.mkdir(parents=True, exist_ok=True)
     init_db()
+    if settings.auto_seed_empty_db:
+        with SessionLocal() as db:
+            user_count = int(db.scalar(select(func.count()).select_from(User)) or 0)
+            if user_count == 0:
+                seed_black_wallet_demo(db)
+                logger.info("Auto-seeded demo users and black-wallet scenario on empty DB")
     logger.info("Application started env=%s", settings.app_env)
     yield
     logger.info("Application shutting down")
