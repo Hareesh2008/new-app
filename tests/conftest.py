@@ -24,9 +24,13 @@ from app.services.gemini_client import GeminiClient
 
 
 @pytest.fixture(autouse=True)
-def reset_env_and_caches(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
-    """Ensure tests run in deterministic Local mode unless explicitly overridden."""
+def reset_env_and_caches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[None, None, None]:
+    """Ensure tests run in deterministic Local mode with isolated upload dir."""
     monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("SECRET_KEY", "test-deterministic-jwt-key-not-for-prod")
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
     get_settings.cache_clear()
     GeminiClient.clear_cache()
     login_rate_limiter.reset()

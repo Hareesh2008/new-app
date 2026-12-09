@@ -179,3 +179,63 @@ def test_improve_description_endpoint_and_ai_badge(
     desc_agent = DescriptionAgent(gemini_api_key="")
     score, _reason, _ = desc_agent.compare({"name": "black wallet"}, {"name": "black purse"})
     assert score > 0.5
+
+
+def test_gemini_additional_methods_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mocked Gemini compare_descriptions, improve_description, questions, and explain_match."""
+    GeminiClient.clear_cache()
+    responses = [
+        json.dumps({"semantic_similarity": 0.88, "reason": "Both are dark leather wallets."}),
+        json.dumps(
+            {
+                "improved_description": "Black Fossil leather bifold wallet lost near library.",
+                "missing_hints": ["Mention any ID cards inside."],
+            }
+        ),
+        json.dumps(
+            {
+                "questions": [
+                    "What student card was kept inside?",
+                    "Describe any small sticker inside the fold.",
+                ]
+            }
+        ),
+        json.dumps(
+            {
+                "explanation": (
+                    "Both reports describe a black Fossil wallet near the library. "
+                    "Timestamps and category also align strongly."
+                )
+            }
+        ),
+    ]
+
+    class _SeqClient:
+        def __init__(self, **_kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, *_args, **_kwargs):
+            return _mock_httpx_response(responses.pop(0))
+
+    monkeypatch.setattr(httpx, "Client", _SeqClient)
+    desc_ai = DescriptionAgent(gemini_api_key="test-key")
+    score, reason, _ = desc_ai.compare({"name": "wallet"}, {"name": "purse"})
+    assert score > 0.4
+    assert "AI semantic check" in reason
+
+    improved = desc_ai.suggest_improvement({"name": "wallet", "description": "lost black wallet"})
+    assert improved["mode"] == "AI-enhanced"
+
+    verifier = VerificationAgent(gemini_api_key="test-key")
+    qs = verifier.generate_questions("campus id 2024cs09 and guitar sticker", "wallet")
+    assert len(qs) == 2
+
+    gc = GeminiClient(api_key="test-key")
+    why = gc.explain_match({"total_score": 0.9, "lost_name": "wallet", "found_name": "purse"})
+    assert why is not None and "wallet" in why.lower()
