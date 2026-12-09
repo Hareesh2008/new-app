@@ -5,12 +5,12 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.api.admin import router as admin_router
@@ -42,6 +42,7 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application instance."""
     settings = get_settings()
+    static_dir = Path(__file__).resolve().parent / "static"
     application = FastAPI(
         title=settings.app_name,
         version="0.1.0",
@@ -57,10 +58,7 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
 
-    @application.middleware("http")
-    async def add_security_headers(request: Request, call_next) -> Response:
-        """Attach defensive security headers to every HTTP response."""
-        response: Response = await call_next(request)
+    def _attach_security_headers(response: Response) -> Response:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -76,7 +74,22 @@ def create_app() -> FastAPI:
         )
         return response
 
-    static_dir = Path(__file__).resolve().parent / "static"
+    @application.middleware("http")
+    async def security_and_error_middleware(request: Request, call_next) -> Response:
+        """Catch unhandled exceptions safely, log tracebacks server-side, and add headers."""
+        try:
+            response: Response = await call_next(request)
+        except Exception:
+            logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+            if request.url.path.startswith("/api/"):
+                response = JSONResponse(
+                    {"detail": "An unexpected error occurred. Please try again."},
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+            else:
+                response = FileResponse(static_dir / "error.html", status_code=500)
+        return _attach_security_headers(response)
+
     application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
     @application.get("/", include_in_schema=False)
@@ -99,9 +112,20 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": "Internal server error."}, status_code=500)
 
     @application.get("/health", tags=["system"])
-    def health_check() -> dict[str, str]:
-        """Return service health status."""
-        return {"status": "ok", "app": settings.app_name}
+    def health_check(db: Session = Depends(get_db)) -> JSONResponse:
+        """Verify database connectivity and return service health status."""
+        try:
+            db.execute(text("SELECT 1"))
+        except Exception:
+            logger.exception("Database health check failed")
+            return JSONResponse(
+                {"status": "unhealthy", "database": "error", "app": settings.app_name},
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return JSONResponse(
+            {"status": "ok", "database": "ok", "app": settings.app_name},
+            status_code=status.HTTP_200_OK,
+        )
 
     @application.get("/api/meta", tags=["system"])
     def get_metadata() -> dict[str, object]:
