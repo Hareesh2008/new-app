@@ -5,21 +5,26 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
+from app.api.chat import router as chat_router
 from app.api.claims import router as claims_router
 from app.api.demo import router as demo_router
 from app.api.items import router as items_router
 from app.api.matches import router as matches_router
 from app.api.notifications import router as notifications_router
 from app.core.config import CAMPUS_LOCATIONS, ITEM_CATEGORIES, get_settings
-from app.core.database import init_db
+from app.core.database import get_db, init_db
 from app.core.logging import logger
+from app.models.item import ItemReport
+from app.models.match import Match
 
 
 @asynccontextmanager
@@ -95,6 +100,32 @@ def create_app() -> FastAPI:
             "mode_label": "AI-enhanced" if ai_enhanced else "Local mode",
         }
 
+    @application.get("/api/stats/public", tags=["system"])
+    def get_public_stats(db: Session = Depends(get_db)) -> dict[str, int]:
+        """Return live non-sensitive campus lost-and-found counters for the landing hero."""
+        lost = int(
+            db.scalar(
+                select(func.count()).select_from(ItemReport).where(ItemReport.report_type == "lost")
+            )
+            or 0
+        )
+        found = int(
+            db.scalar(
+                select(func.count())
+                .select_from(ItemReport)
+                .where(ItemReport.report_type == "found")
+            )
+            or 0
+        )
+        matched = int(db.scalar(select(func.count()).select_from(Match)) or 0)
+        recovered = int(
+            db.scalar(
+                select(func.count()).select_from(ItemReport).where(ItemReport.status == "RECOVERED")
+            )
+            or 0
+        )
+        return {"lost": lost, "found": found, "matched": matched, "recovered": recovered}
+
     application.include_router(auth_router)
     application.include_router(items_router)
     application.include_router(matches_router)
@@ -102,6 +133,7 @@ def create_app() -> FastAPI:
     application.include_router(notifications_router)
     application.include_router(admin_router)
     application.include_router(demo_router)
+    application.include_router(chat_router)
 
     return application
 

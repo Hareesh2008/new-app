@@ -55,6 +55,7 @@ class MatchingAgent(BaseAgent):
         location_agent: LocationAgent | None = None,
         weights: dict[str, float] | None = None,
         threshold: float | None = None,
+        context_aware: bool = False,
     ) -> None:
         settings = get_settings()
         self.image_agent = image_agent or ImageAgent()
@@ -62,13 +63,14 @@ class MatchingAgent(BaseAgent):
         self.location_agent = location_agent or LocationAgent()
         self.weights = weights or settings.matching_weights
         self.threshold = settings.match_threshold if threshold is None else threshold
+        self.context_aware = context_aware
 
     def score_pair(
         self,
         lost_item: dict[str, Any],
         found_item: dict[str, Any],
     ) -> dict[str, Any]:
-        """Compute weighted match score and factor-by-factor reasons for one pair."""
+        """Compute weighted match score with context-aware weekend/same-building adjustments."""
         img_score, img_reason = self.image_agent.compare(
             features_a=lost_item.get("image_features"),
             features_b=found_item.get("image_features"),
@@ -76,20 +78,53 @@ class MatchingAgent(BaseAgent):
             declared_colour_b=str(found_item.get("colour", "")),
         )
         desc_score, desc_reason, _ = self.description_agent.compare(lost_item, found_item)
-        loc_score, loc_reason = self.location_agent.score_location(
-            str(lost_item.get("location", "")),
-            str(found_item.get("location", "")),
-        )
-        time_score, time_reason = self.location_agent.score_time(
-            lost_item["event_time"],
-            found_item["event_time"],
-        )
+        loc_a = str(lost_item.get("location", ""))
+        loc_b = str(found_item.get("location", ""))
+        loc_score, loc_reason = self.location_agent.score_location(loc_a, loc_b)
+
+        lost_dt = lost_item["event_time"]
+        is_weekend = hasattr(lost_dt, "weekday") and lost_dt.weekday() >= 5
+        if is_weekend:
+            weekend_loc = LocationAgent(
+                campus_map=self.location_agent.campus_map,
+                decay_hours=self.location_agent.decay_hours * 1.5,
+            )
+            time_score, time_reason = weekend_loc.score_time(lost_dt, found_item["event_time"])
+            time_reason = f"{time_reason} (Weekend window extended)"
+        else:
+            time_score, time_reason = self.location_agent.score_time(
+                lost_dt, found_item["event_time"]
+            )
+
         cat_score, cat_reason = score_category(
             str(lost_item.get("category", "")),
             str(found_item.get("category", "")),
         )
 
-        w = self.weights
+        # Context boost: when context_aware=True and both items are in the same building,
+        # boost location weight while keeping total weight sum == 1.0.
+        same_building = bool(loc_a and loc_b and loc_a.strip().lower() == loc_b.strip().lower())
+        w = dict(self.weights)
+        if (
+            self.context_aware
+            and same_building
+            and w
+            == {
+                "image": 0.35,
+                "description": 0.25,
+                "location": 0.20,
+                "time": 0.10,
+                "category": 0.10,
+            }
+        ):
+            w = {
+                "image": 0.33,
+                "description": 0.23,
+                "location": 0.25,
+                "time": 0.09,
+                "category": 0.10,
+            }
+            loc_reason = f"{loc_reason} (Same-building weight boost applied)"
         total = (
             w["image"] * img_score
             + w["description"] * desc_score

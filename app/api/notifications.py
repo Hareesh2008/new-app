@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -12,7 +12,12 @@ from app.models.audit_log import AgentAuditLog
 from app.models.item import ItemReport
 from app.models.notification import Notification
 from app.models.user import User
-from app.schemas.notification import AuditLogOut, NotificationOut
+from app.schemas.notification import (
+    AuditLogOut,
+    NotificationOut,
+    NotificationPreferencesIn,
+    NotificationPreferencesOut,
+)
 
 router = APIRouter(prefix="/api", tags=["notifications"])
 
@@ -54,6 +59,51 @@ def mark_notification_read(
     db.commit()
     db.refresh(notif)
     return NotificationOut.model_validate(notif)
+
+
+@router.get("/notifications/unread-count")
+def get_unread_count(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    """Return count of unread notifications for the authenticated user."""
+    count = (
+        db.scalar(
+            select(func.count())
+            .select_from(Notification)
+            .where(Notification.user_id == current_user.id, Notification.is_read.is_(False))
+        )
+        or 0
+    )
+    return {"unread": int(count)}
+
+
+@router.get("/notifications/preferences", response_model=NotificationPreferencesOut)
+def get_notification_preferences(
+    current_user: User = Depends(get_current_user),
+) -> NotificationPreferencesOut:
+    """Return the user's in-app and email notification preferences."""
+    return NotificationPreferencesOut(
+        notify_in_app=current_user.notify_in_app,
+        notify_email=current_user.notify_email,
+    )
+
+
+@router.put("/notifications/preferences", response_model=NotificationPreferencesOut)
+def update_notification_preferences(
+    payload: NotificationPreferencesIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> NotificationPreferencesOut:
+    """Update the user's in-app and email notification preferences."""
+    current_user.notify_in_app = payload.notify_in_app
+    current_user.notify_email = payload.notify_email
+    db.commit()
+    db.refresh(current_user)
+    return NotificationPreferencesOut(
+        notify_in_app=current_user.notify_in_app,
+        notify_email=current_user.notify_email,
+    )
 
 
 @router.get("/audit-logs", response_model=list[AuditLogOut])

@@ -32,6 +32,9 @@ class Claim(Base):
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="PENDING", index=True)
     last_similarity_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     admin_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pickup_point: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    handover_slot: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    handover_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
     reviewed_by_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

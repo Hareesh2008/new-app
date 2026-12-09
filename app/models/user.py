@@ -26,6 +26,10 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="student", index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_in_app: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_email: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    failed_verifications_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_flagged_abuse: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utc_now
     )

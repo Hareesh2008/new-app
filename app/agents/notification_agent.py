@@ -44,7 +44,7 @@ class NotificationAgent(BaseAgent):
         """Persist in-app notification and attempt any configured outbound channels."""
         delivered: list[str] = []
 
-        if "in_app" in channels:
+        if "in_app" in channels and getattr(user, "notify_in_app", True):
             record = Notification(
                 user_id=user.id,
                 title=title[:150],
@@ -57,7 +57,7 @@ class NotificationAgent(BaseAgent):
             db.flush()
             delivered.append("in_app")
 
-        if "email" in channels:
+        if "email" in channels and getattr(user, "notify_email", True):
             if self._send_smtp_email(user.email, title, message):
                 delivered.append("email")
             else:

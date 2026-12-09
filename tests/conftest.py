@@ -11,9 +11,31 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 import app.models  # noqa: F401
+from app.core.config import get_settings
 from app.core.database import Base, get_db
-from app.core.rate_limit import login_rate_limiter, verify_rate_limiter
+from app.core.rate_limit import (
+    ai_rate_limiter,
+    chat_rate_limiter,
+    login_rate_limiter,
+    verify_rate_limiter,
+)
 from app.main import create_app
+from app.services.gemini_client import GeminiClient
+
+
+@pytest.fixture(autouse=True)
+def reset_env_and_caches(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+    """Ensure tests run in deterministic Local mode unless explicitly overridden."""
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    get_settings.cache_clear()
+    GeminiClient.clear_cache()
+    login_rate_limiter.reset()
+    verify_rate_limiter.reset()
+    ai_rate_limiter.reset()
+    chat_rate_limiter.reset()
+    yield
+    get_settings.cache_clear()
+    GeminiClient.clear_cache()
 
 
 @pytest.fixture()

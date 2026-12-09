@@ -34,3 +34,17 @@ class AuditLogOut(BaseModel):
     claim_id: int | None
     details: str
     created_at: datetime
+
+
+class NotificationPreferencesOut(BaseModel):
+    """User notification channel preferences."""
+
+    notify_in_app: bool
+    notify_email: bool
+
+
+class NotificationPreferencesIn(BaseModel):
+    """Update payload for notification channel preferences."""
+
+    notify_in_app: bool
+    notify_email: bool

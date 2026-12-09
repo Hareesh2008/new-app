@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import (
@@ -28,10 +28,13 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rate_limit import ai_rate_limiter
 from app.core.security import get_current_user
+from app.models.abuse_report import AbuseReport
 from app.models.item import ItemReport
 from app.models.user import User
+from app.schemas.claim import AbuseReportCreate
 from app.schemas.item import ItemCreate, ItemOwnerOut, ItemPublicOut, PaginatedItemsOut
 from app.services.image_service import resolve_stored_image_path, validate_and_store_image
+from app.services.maintenance_service import check_context_hints, detect_duplicate_report
 
 router = APIRouter(prefix="/api/items", tags=["items"])
 
@@ -53,7 +56,11 @@ def _to_public_out(item: ItemReport) -> ItemPublicOut:
     )
 
 
-def _to_owner_out(item: ItemReport) -> ItemOwnerOut:
+def _to_owner_out(
+    item: ItemReport,
+    duplicate_warning: str | None = None,
+    context_hints: list[str] | None = None,
+) -> ItemOwnerOut:
     return ItemOwnerOut(
         id=item.id,
         reporter_id=item.reporter_id,
@@ -69,6 +76,9 @@ def _to_owner_out(item: ItemReport) -> ItemOwnerOut:
         status=item.status,
         has_image=bool(item.image_filename),
         has_private_details=bool(item.private_details_normalized),
+        is_expiry_flagged=item.is_expiry_flagged,
+        duplicate_warning=duplicate_warning,
+        context_hints=context_hints or [],
         created_at=item.created_at,
         updated_at=item.updated_at,
     )
@@ -78,20 +88,33 @@ def _to_owner_out(item: ItemReport) -> ItemOwnerOut:
 def list_public_items(
     report_type: Literal["lost", "found"] | None = Query(default="found"),
     category: str | None = Query(default=None),
+    colour: str | None = Query(default=None),
     location: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    date_from: datetime | None = Query(default=None),
+    date_to: datetime | None = Query(default=None),
     search: str | None = Query(default=None, max_length=100),
+    sort_by: Literal["date", "name"] = Query(default="date"),
     page: int = Query(default=1, ge=1, le=1000),
     page_size: int = Query(default=12, ge=1, le=50),
     db: Session = Depends(get_db),
 ) -> PaginatedItemsOut:
-    """Return paginated non-sensitive public listings (defaulting to found items)."""
+    """Return paginated non-sensitive public listings with smart filters."""
     filters = [ItemReport.status != "ARCHIVED"]
     if report_type:
         filters.append(ItemReport.report_type == report_type)
     if category:
         filters.append(ItemReport.category == category.strip().lower())
+    if colour:
+        filters.append(ItemReport.colour.ilike(f"%{colour.strip()}%"))
     if location:
         filters.append(ItemReport.location == location.strip().lower())
+    if status_filter:
+        filters.append(ItemReport.status == status_filter.strip().upper())
+    if date_from:
+        filters.append(ItemReport.event_time >= date_from)
+    if date_to:
+        filters.append(ItemReport.event_time <= date_to)
     if search:
         term = f"%{search.strip()}%"
         filters.append(
@@ -103,12 +126,13 @@ def list_public_items(
             )
         )
 
+    order_col = ItemReport.name.asc() if sort_by == "name" else ItemReport.created_at.desc()
     total = db.scalar(select(func.count()).select_from(ItemReport).where(*filters)) or 0
     rows = list(
         db.scalars(
             select(ItemReport)
             .where(*filters)
-            .order_by(ItemReport.created_at.desc())
+            .order_by(order_col)
             .offset((page - 1) * page_size)
             .limit(page_size)
         ).all()
@@ -233,6 +257,22 @@ async def create_item_report(
         else None
     )
 
+    dup_warning = detect_duplicate_report(
+        db=db,
+        user_id=current_user.id,
+        report_type=validated.report_type,
+        category=validated.category,
+        name=validated.name,
+        description=validated.description,
+        location=validated.location,
+    )
+    context_hints = check_context_hints(
+        name=validated.name,
+        brand=validated.brand,
+        colour=validated.colour,
+        description=validated.description,
+    )
+
     item = ItemReport(
         reporter_id=current_user.id,
         report_type=validated.report_type,
@@ -254,7 +294,68 @@ async def create_item_report(
     db.refresh(item)
 
     background_tasks.add_task(_run_background_matching, db.get_bind(), item.id)
+    return _to_owner_out(item, duplicate_warning=dup_warning, context_hints=context_hints)
+
+
+@router.get("/reminders", response_model=list[ItemOwnerOut])
+def list_my_reminders(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ItemOwnerOut]:
+    """Return active lost reports needing 'still looking?' confirmation."""
+    rows = list(
+        db.scalars(
+            select(ItemReport).where(
+                ItemReport.reporter_id == current_user.id,
+                ItemReport.report_type == "lost",
+                ItemReport.reminder_sent_at.is_not(None),
+                ItemReport.status.in_(("REPORTED", "MATCHED")),
+            )
+        ).all()
+    )
+    return [_to_owner_out(r) for r in rows]
+
+
+@router.post("/{item_id}/confirm-active", response_model=ItemOwnerOut)
+def confirm_item_still_active(
+    item_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ItemOwnerOut:
+    """Confirm a lost report is still actively sought after an expiry reminder."""
+    item = db.scalar(select(ItemReport).where(ItemReport.id == item_id))
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found.")
+    if item.reporter_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorised.")
+    item.last_confirmed_active_at = datetime.now(UTC)
+    item.reminder_sent_at = None
+    db.commit()
+    db.refresh(item)
     return _to_owner_out(item)
+
+
+@router.post("/{item_id}/report-abuse", status_code=status.HTTP_201_CREATED)
+def report_item_abuse(
+    item_id: int,
+    payload: AbuseReportCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Submit an abuse or spam report on an item listing."""
+    item = db.scalar(select(ItemReport).where(ItemReport.id == item_id))
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found.")
+    report = AbuseReport(
+        reporter_id=current_user.id,
+        item_id=item.id,
+        reason=payload.reason.strip(),
+        status="OPEN",
+    )
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+    return {"id": report.id, "status": report.status}
 
 
 @router.get("/{item_id}", response_model=ItemOwnerOut | ItemPublicOut)

@@ -131,8 +131,20 @@ def test_orchestrator_pipeline_state_machine_and_audit_trail(db_session: Session
 
     orchestrator.advance_claim_lifecycle(db_session, claim, "HANDOVER", student_b)
     assert lost_wallet.status == "HANDOVER"
+    assert claim.handover_code is not None
 
-    orchestrator.advance_claim_lifecycle(db_session, claim, "RECOVERED", student_a)
+    with pytest.raises(InvalidStateTransitionError):
+        orchestrator.advance_claim_lifecycle(
+            db_session, claim, "RECOVERED", student_a, handover_code="BAD000"
+        )
+
+    orchestrator.advance_claim_lifecycle(
+        db_session,
+        claim,
+        "RECOVERED",
+        student_a,
+        handover_code=claim.handover_code,
+    )
     db_session.commit()
     assert lost_wallet.status == "RECOVERED"
     assert found_wallet.status == "RECOVERED"

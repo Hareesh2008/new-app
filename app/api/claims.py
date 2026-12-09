@@ -11,13 +11,22 @@ from sqlalchemy.orm import Session
 from app.agents.orchestrator_agent import InvalidStateTransitionError, OrchestratorAgent
 from app.core.config import MAX_VERIFICATION_ATTEMPTS, get_settings
 from app.core.database import get_db
-from app.core.rate_limit import verify_rate_limiter
+from app.core.rate_limit import ai_rate_limiter, verify_rate_limiter
 from app.core.security import get_current_user
+from app.models.abuse_report import AbuseReport
 from app.models.claim import Claim
 from app.models.item import ItemReport
 from app.models.match import Match
 from app.models.user import User
-from app.schemas.claim import ClaimAnswerSubmit, ClaimOut, ClaimQuestionOut, ClaimStartOut
+from app.schemas.claim import (
+    AbuseReportCreate,
+    ClaimAnswerSubmit,
+    ClaimOut,
+    ClaimQuestionOut,
+    ClaimStartOut,
+    HandoverRequest,
+    RecoverRequest,
+)
 
 router = APIRouter(prefix="/api/claims", tags=["claims"])
 
@@ -117,6 +126,12 @@ def submit_verification_answers(
         max_requests=settings.verify_rate_limit_max,
         window_seconds=settings.verify_rate_limit_window_seconds,
     )
+    if settings.gemini_api_key.strip():
+        ai_rate_limiter.check(
+            key=f"ai:{current_user.id}",
+            max_requests=settings.ai_rate_limit_max,
+            window_seconds=settings.ai_rate_limit_window_seconds,
+        )
 
     claim = db.scalar(select(Claim).where(Claim.id == claim_id))
     if claim is None:
@@ -147,10 +162,11 @@ def submit_verification_answers(
 @router.post("/{claim_id}/handover", response_model=ClaimOut)
 def mark_claim_handover(
     claim_id: int,
+    payload: HandoverRequest | None = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ClaimOut:
-    """Transition a verified claim and its items to HANDOVER."""
+    """Transition a verified claim and its items to HANDOVER with a one-time code."""
     claim = db.scalar(select(Claim).where(Claim.id == claim_id))
     if claim is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found.")
@@ -163,8 +179,16 @@ def mark_claim_handover(
             detail="Not authorised to update handover status for this claim.",
         )
 
+    req = payload or HandoverRequest()
     try:
-        OrchestratorAgent().advance_claim_lifecycle(db, claim, "HANDOVER", current_user)
+        OrchestratorAgent().advance_claim_lifecycle(
+            db,
+            claim,
+            "HANDOVER",
+            current_user,
+            pickup_point=req.pickup_point,
+            handover_slot=req.handover_slot,
+        )
     except InvalidStateTransitionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -176,10 +200,11 @@ def mark_claim_handover(
 @router.post("/{claim_id}/recover", response_model=ClaimOut)
 def mark_claim_recovered(
     claim_id: int,
+    payload: RecoverRequest | None = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ClaimOut:
-    """Transition a verified/handover claim and its items to RECOVERED."""
+    """Transition a verified/handover claim to RECOVERED (verifying one-time handover code)."""
     claim = db.scalar(select(Claim).where(Claim.id == claim_id))
     if claim is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found.")
@@ -192,11 +217,44 @@ def mark_claim_recovered(
             detail="Not authorised to mark this claim recovered.",
         )
 
+    code = payload.handover_code if payload else None
     try:
-        OrchestratorAgent().advance_claim_lifecycle(db, claim, "RECOVERED", current_user)
+        OrchestratorAgent().advance_claim_lifecycle(
+            db, claim, "RECOVERED", current_user, handover_code=code
+        )
     except InvalidStateTransitionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     db.commit()
     db.refresh(claim)
     return ClaimOut.model_validate(claim)
+
+
+@router.post("/{claim_id}/report-abuse", status_code=status.HTTP_201_CREATED)
+def report_claim_abuse(
+    claim_id: int,
+    payload: AbuseReportCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Flag a suspicious claim for administrative anti-abuse review."""
+    claim = db.scalar(select(Claim).where(Claim.id == claim_id))
+    if claim is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found.")
+
+    _match, lost, found = _load_claim_participants(db, claim)
+    participants = (lost.reporter_id, found.reporter_id)
+    if current_user.role != "admin" and current_user.id not in participants:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorised.")
+
+    report = AbuseReport(
+        reporter_id=current_user.id,
+        claim_id=claim.id,
+        item_id=found.id,
+        reason=payload.reason.strip(),
+        status="OPEN",
+    )
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+    return {"id": report.id, "status": report.status}

@@ -84,6 +84,9 @@ class ItemOwnerOut(ItemPublicOut):
     reporter_id: int
     contact_preference: str
     has_private_details: bool
+    is_expiry_flagged: bool = False
+    duplicate_warning: str | None = None
+    context_hints: list[str] = Field(default_factory=list)
     updated_at: datetime
 
 

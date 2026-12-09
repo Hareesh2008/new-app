@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -16,7 +17,7 @@ from app.agents.location_agent import LocationAgent
 from app.agents.matching_agent import MatchingAgent, score_category
 from app.agents.notification_agent import NotificationAgent
 from app.agents.verification_agent import VerificationAgent
-from app.core.config import get_settings
+from app.core.config import DEFAULT_PICKUP_POINTS, get_settings
 from app.models.audit_log import AgentAuditLog
 from app.models.claim import Claim
 from app.models.item import ItemReport
@@ -59,6 +60,7 @@ class OrchestratorAgent(BaseAgent):
             image_agent=self.image_agent,
             description_agent=self.description_agent,
             location_agent=self.location_agent,
+            context_aware=True,
         )
         self.verification_agent = verification_agent or VerificationAgent()
         self.notification_agent = notification_agent or NotificationAgent()
@@ -140,11 +142,14 @@ class OrchestratorAgent(BaseAgent):
         )
 
     def _prefilter_candidates(self, db: Session, item: ItemReport) -> list[ItemReport]:
-        """Pre-filter opposite-type candidates by status, time, and category."""
+        """Pre-filter opposite-type candidates, widening window for weekend losses."""
         settings = get_settings()
         opposite_type = "found" if item.report_type == "lost" else "lost"
         anchor_time = self._ensure_utc(item.event_time)
-        window = timedelta(hours=settings.candidate_time_window_hours)
+        window_hours = settings.candidate_time_window_hours
+        if anchor_time.weekday() >= 5:
+            window_hours = int(window_hours * 1.5)
+        window = timedelta(hours=window_hours)
 
         stmt = (
             select(ItemReport)
@@ -392,6 +397,11 @@ class OrchestratorAgent(BaseAgent):
                     )
         elif outcome == "needs_admin_review":
             claim.status = "NEEDS_ADMIN_REVIEW"
+            claimant = db.scalar(select(User).where(User.id == claim.claimant_id))
+            if claimant is not None:
+                claimant.failed_verifications_count += 1
+                if claimant.failed_verifications_count >= 3:
+                    claimant.is_flagged_abuse = True
             admins = list(db.scalars(select(User).where(User.role == "admin")).all())
             for admin_user in admins:
                 self.notification_agent.notify(
@@ -403,6 +413,11 @@ class OrchestratorAgent(BaseAgent):
                 )
         else:
             claim.status = "REJECTED"
+            claimant = db.scalar(select(User).where(User.id == claim.claimant_id))
+            if claimant is not None:
+                claimant.failed_verifications_count += 1
+                if claimant.failed_verifications_count >= 3:
+                    claimant.is_flagged_abuse = True
 
         db.flush()
         self.log_step(
@@ -489,8 +504,11 @@ class OrchestratorAgent(BaseAgent):
         claim: Claim,
         target_status: str,
         actor_user: User,
+        pickup_point: str = "",
+        handover_slot: str = "Campus Desk Hours (10:00-17:00)",
+        handover_code: str | None = None,
     ) -> Claim:
-        """Advance a verified claim through HANDOVER -> RECOVERED."""
+        """Advance a verified claim through HANDOVER -> RECOVERED with handover code."""
         match = db.scalar(select(Match).where(Match.id == claim.match_id))
         assert match is not None
         found_item = db.scalar(select(ItemReport).where(ItemReport.id == match.found_item_id))
@@ -501,15 +519,50 @@ class OrchestratorAgent(BaseAgent):
             if claim.status != "VERIFIED":
                 raise InvalidStateTransitionError("Only verified claims can move to HANDOVER.")
             claim.status = "HANDOVER"
+            chosen_pickup = (
+                pickup_point.strip()
+                or DEFAULT_PICKUP_POINTS.get(found_item.location, "Campus Security Desk")
+            )
+            claim.pickup_point = chosen_pickup
+            claim.handover_slot = handover_slot.strip() or "Campus Desk Hours (10:00-17:00)"
+            if not claim.handover_code:
+                claim.handover_code = secrets.token_hex(3).upper()
+
+            for uid, rel_id in (
+                (lost_item.reporter_id, lost_item.id),
+                (found_item.reporter_id, found_item.id),
+            ):
+                usr = db.scalar(select(User).where(User.id == uid))
+                if usr is not None:
+                    self.notification_agent.notify(
+                        db=db,
+                        user=usr,
+                        title="Safe Handover Scheduled",
+                        message=(
+                            f"Meet at {claim.pickup_point} ({claim.handover_slot}). "
+                            f"One-time handover code: {claim.handover_code}"
+                        ),
+                        related_item_id=rel_id,
+                    )
             for item in (lost_item, found_item):
                 self.transition_item_status(
-                    db, item, "HANDOVER", actor_user_id=actor_user.id, reason="Handover scheduled."
+                    db,
+                    item,
+                    "HANDOVER",
+                    actor_user_id=actor_user.id,
+                    reason=f"Handover scheduled at {claim.pickup_point}.",
                 )
         elif target_status == "RECOVERED":
             if claim.status not in ("VERIFIED", "HANDOVER"):
                 raise InvalidStateTransitionError(
                     "Claim must be VERIFIED or HANDOVER to mark RECOVERED."
                 )
+            if claim.handover_code:
+                supplied = (handover_code or "").strip().upper()
+                if supplied != claim.handover_code:
+                    raise InvalidStateTransitionError(
+                        "Invalid or missing one-time handover code required for recovery."
+                    )
             claim.status = "RECOVERED"
             for item in (lost_item, found_item):
                 self.transition_item_status(

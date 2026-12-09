@@ -162,12 +162,29 @@ def test_full_end_to_end_lost_to_recovered_and_authorisation(
         assert verify_resp.status_code == 200
         assert verify_resp.json()["outcome"] == "verified"
 
-        # 8. Handover & recovery transitions
+        # 8. Handover & recovery transitions (requires one-time handover code)
         handover_resp = client.post(f"/api/claims/{claim_id}/handover", headers=hdr_b)
         assert handover_resp.status_code == 200
         assert handover_resp.json()["status"] == "HANDOVER"
+        handover_code = handover_resp.json()["handover_code"]
+        assert handover_code
 
-        recover_resp = client.post(f"/api/claims/{claim_id}/recover", headers=hdr_a)
+        # Missing or wrong handover code is rejected
+        assert client.post(f"/api/claims/{claim_id}/recover", headers=hdr_a).status_code == 400
+        assert (
+            client.post(
+                f"/api/claims/{claim_id}/recover",
+                headers=hdr_a,
+                json={"handover_code": "WRONG1"},
+            ).status_code
+            == 400
+        )
+
+        recover_resp = client.post(
+            f"/api/claims/{claim_id}/recover",
+            headers=hdr_a,
+            json={"handover_code": handover_code},
+        )
         assert recover_resp.status_code == 200
         assert recover_resp.json()["status"] == "RECOVERED"
 

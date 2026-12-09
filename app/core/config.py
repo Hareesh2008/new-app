@@ -131,6 +131,18 @@ ALLOWED_IMAGE_FORMATS: frozenset[str] = frozenset({"JPEG", "PNG", "WEBP"})
 ALLOWED_IMAGE_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg", ".png", ".webp"})
 MAX_VERIFICATION_ATTEMPTS: int = 3
 
+DEFAULT_PICKUP_POINTS: dict[str, str] = {
+    "library": "Main Library Security Desk",
+    "canteen": "Student Union Help Desk (Canteen)",
+    "auditorium": "Auditorium Reception Desk",
+    "hostel": "Hostel Warden Office",
+    "labs": "Academic Labs Info Desk",
+    "parking": "North Gate Security Post",
+    "sports_complex": "Sports Complex Counter",
+    "admin_block": "Admin Block Lost & Found Office",
+    "main_gate": "Main Gate Security Desk",
+}
+
 
 class Settings(BaseSettings):
     """Typed application configuration backed by environment variables."""
@@ -175,6 +187,8 @@ class Settings(BaseSettings):
 
     match_threshold: float = Field(default=0.60, ge=0.0, le=1.0)
     candidate_time_window_hours: int = Field(default=720, ge=1, le=8760)
+    lost_reminder_days: int = Field(default=14, ge=1, le=365)
+    found_expiry_days: int = Field(default=30, ge=1, le=365)
     weight_image: float = Field(default=0.35, ge=0.0, le=1.0)
     weight_description: float = Field(default=0.25, ge=0.0, le=1.0)
     weight_location: float = Field(default=0.20, ge=0.0, le=1.0)
