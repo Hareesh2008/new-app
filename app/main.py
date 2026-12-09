@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth import router as auth_router
 from app.core.config import get_settings
 from app.core.database import init_db
 from app.core.logging import logger
@@ -64,6 +65,8 @@ def create_app() -> FastAPI:
     def health_check() -> dict[str, str]:
         """Return service health status."""
         return {"status": "ok", "app": settings.app_name}
+
+    application.include_router(auth_router)
 
     return application
 
