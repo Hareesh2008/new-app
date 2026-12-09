@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lost &amp; Found Detective — Campus Smart Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <h1>Lost &amp; Found Detective</h1>
+        <p class="subtitle">Multi-Agent Campus Recovery &amp; Ownership Verification</p>
+      </div>
+      <div class="header-actions">
+        <button id="btn-load-demo" type="button" class="btn btn-secondary">
+          Load Demo Scenario
+        </button>
+        <div id="user-badge" class="user-badge" aria-live="polite">
+          <span id="user-status-text">Not signed in</span>
+          <button id="btn-logout" type="button" class="btn btn-ghost hidden">Sign out</button>
+        </div>
+      </div>
+    </div>
+    <nav class="main-nav" aria-label="Primary navigation">
+      <div class="container nav-list">
+        <button type="button" class="nav-btn active" data-section="browse" aria-current="page">
+          Public Found Items
+        </button>
+        <button type="button" class="nav-btn" data-section="report">
+          Report Lost / Found
+        </button>
+        <button type="button" class="nav-btn" data-section="dashboard">
+          My Dashboard &amp; Matches
+        </button>
+        <button type="button" class="nav-btn" data-section="activity">
+          Agent Activity
+        </button>
+        <button type="button" id="nav-admin-btn" class="nav-btn hidden" data-section="admin">
+          Admin Review
+        </button>
+        <button type="button" id="nav-auth-btn" class="nav-btn" data-section="auth">
+          Sign In / Register
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" class="container main-container" tabindex="-1">
+    <div id="live-status" class="banner banner-info hidden" role="status" aria-live="polite"></div>
+    <div id="live-alert" class="banner banner-error hidden" role="alert" aria-live="assertive"></div>
+
+    <!-- Section: Public Found Items -->
+    <section id="section-browse" class="panel-section" aria-labelledby="heading-browse">
+      <div class="section-head">
+        <div>
+          <h2 id="heading-browse">Public Campus Found Items</h2>
+          <p class="muted">
+            Private identifying details and finder contacts are hidden to protect ownership verification.
+          </p>
+        </div>
+      </div>
+
+      <form id="browse-filter-form" class="filter-bar" aria-label="Filter public items">
+        <div class="field">
+          <label for="filter-type">Report type</label>
+          <select id="filter-type" name="report_type">
+            <option value="found" selected>Found items</option>
+            <option value="lost">Lost items</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filter-category">Category</label>
+          <select id="filter-category" name="category">
+            <option value="">All categories</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filter-location">Location</label>
+          <select id="filter-location" name="location">
+            <option value="">All locations</option>
+          </select>
+        </div>
+        <div class="field field-grow">
+          <label for="filter-search">Keyword</label>
+          <input id="filter-search" name="search" type="search" placeholder="e.g. black wallet, keys">
+        </div>
+        <div class="field field-action">
+          <button type="submit" class="btn btn-primary">Search</button>
+        </div>
+      </form>
+
+      <div id="public-items-grid" class="card-grid" aria-live="polite"></div>
+      <div class="pagination" aria-label="Pagination">
+        <button id="btn-prev-page" type="button" class="btn btn-secondary">Previous</button>
+        <span id="pagination-info" class="muted">Page 1</span>
+        <button id="btn-next-page" type="button" class="btn btn-secondary">Next</button>
+      </div>
+    </section>
+
+    <!-- Section: Sign In / Register -->
+    <section id="section-auth" class="panel-section hidden" aria-labelledby="heading-auth">
+      <h2 id="heading-auth">Account Access</h2>
+      <div class="two-col">
+        <form id="login-form" class="card form-card" aria-labelledby="heading-login">
+          <h3 id="heading-login">Sign In</h3>
+          <div class="field">
+            <label for="login-username">Username</label>
+            <input id="login-username" name="username" type="text" required autocomplete="username">
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" required autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn btn-primary">Sign In</button>
+          <p class="hint">
+            Demo accounts (after loading demo): <code>student_a</code>, <code>student_b</code>, <code>admin</code>
+          </p>
+        </form>
+
+        <form id="register-form" class="card form-card" aria-labelledby="heading-register">
+          <h3 id="heading-register">Create Student Account</h3>
+          <div class="field">
+            <label for="reg-username">Username</label>
+            <input id="reg-username" name="username" type="text" required minlength="3" maxlength="32"
+              aria-describedby="reg-username-hint">
+            <span id="reg-username-hint" class="hint">Letters, numbers, underscores, dots, or hyphens.</span>
+          </div>
+          <div class="field">
+            <label for="reg-email">Campus Email</label>
+            <input id="reg-email" name="email" type="email" required autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="reg-fullname">Full Name</label>
+            <input id="reg-fullname" name="full_name" type="text" required minlength="2">
+          </div>
+          <div class="field">
+            <label for="reg-password">Password (min 8 chars)</label>
+            <input id="reg-password" name="password" type="password" required minlength="8" autocomplete="new-password">
+          </div>
+          <button type="submit" class="btn btn-primary">Register</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Section: Report Lost / Found -->
+    <section id="section-report" class="panel-section hidden" aria-labelledby="heading-report">
+      <h2 id="heading-report">Report a Lost or Found Item</h2>
+      <p id="report-auth-notice" class="banner banner-warn">
+        Please sign in first to submit a report and receive match alerts.
+      </p>
+      <form id="report-form" class="card form-card">
+        <div class="form-grid">
+          <div class="field">
+            <label for="report-type">Report Type</label>
+            <select id="report-type" name="report_type" required>
+              <option value="lost">I Lost an Item</option>
+              <option value="found">I Found an Item</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="report-name">Item Name</label>
+            <input id="report-name" name="name" type="text" required minlength="2" maxlength="120"
+              placeholder="e.g. Black leather wallet">
+          </div>
+          <div class="field">
+            <label for="report-category">Category</label>
+            <select id="report-category" name="category" required></select>
+          </div>
+          <div class="field">
+            <label for="report-colour">Primary Colour</label>
+            <input id="report-colour" name="colour" type="text" required minlength="2" maxlength="40"
+              placeholder="e.g. black">
+          </div>
+          <div class="field">
+            <label for="report-brand">Brand (optional)</label>
+            <input id="report-brand" name="brand" type="text" maxlength="80" placeholder="e.g. Fossil">
+          </div>
+          <div class="field">
+            <label for="report-location">Campus Location</label>
+            <select id="report-location" name="location" required></select>
+          </div>
+          <div class="field">
+            <label for="report-time">Date &amp; Time Lost/Found</label>
+            <input id="report-time" name="event_time" type="datetime-local" required>
+          </div>
+          <div class="field">
+            <label for="report-contact">Preferred Contact</label>
+            <input id="report-contact" name="contact_preference" type="text" required minlength="3"
+              placeholder="e.g. Library Desk or campus email">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="report-description">Description</label>
+          <textarea id="report-description" name="description" rows="3" required minlength="5"
+            placeholder="Describe distinguishing public features, size, and surroundings."></textarea>
+        </div>
+
+        <div id="private-details-group" class="field hidden">
+          <label for="report-private">
+            Private Identifying Details (Hidden from Public)
+          </label>
+          <textarea id="report-private" name="private_details" rows="2"
+            aria-describedby="private-details-hint"
+            placeholder="e.g. Student ID 2024CS09, blue metro card, guitar sticker inside"></textarea>
+          <span id="private-details-hint" class="hint">
+            Never shown publicly. Used by VerificationAgent to quiz claimants privately.
+          </span>
+        </div>
+
+        <div class="field">
+          <label for="report-photo">Photo Upload (JPEG, PNG, or WEBP, max 2 MB)</label>
+          <input id="report-photo" name="photo" type="file"
+            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+        </div>
+
+        <button type="submit" class="btn btn-primary">Submit Report &amp; Run Agents</button>
+      </form>
+    </section>
+
+    <!-- Section: My Dashboard & Matches -->
+    <section id="section-dashboard" class="panel-section hidden" aria-labelledby="heading-dashboard">
+      <div class="section-head">
+        <h2 id="heading-dashboard">My Dashboard</h2>
+        <button id="btn-refresh-dashboard" type="button" class="btn btn-secondary">Refresh</button>
+      </div>
+
+      <div class="dashboard-stack">
+        <div class="card">
+          <h3>Suggested Matches</h3>
+          <div id="matches-list" aria-live="polite"></div>
+        </div>
+
+        <div id="claim-workspace" class="card hidden" aria-live="polite">
+          <h3>Ownership Verification</h3>
+          <div id="claim-workspace-body"></div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>My Reports</h3>
+            <div id="my-items-list"></div>
+          </div>
+          <div class="card">
+            <h3>Notifications</h3>
+            <div id="notifications-list" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>My Active Claims</h3>
+          <div id="my-claims-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section: Agent Activity -->
+    <section id="section-activity" class="panel-section hidden" aria-labelledby="heading-activity">
+      <div class="section-head">
+        <div>
+          <h2 id="heading-activity">Agent Activity Trail</h2>
+          <p class="muted">Live audit log of ImageAgent, DescriptionAgent, LocationAgent, MatchingAgent, VerificationAgent, NotificationAgent, and OrchestratorAgent.</p>
+        </div>
+        <button id="btn-refresh-activity" type="button" class="btn btn-secondary">Refresh Log</button>
+      </div>
+      <div id="activity-list" class="card" aria-live="polite"></div>
+    </section>
+
+    <!-- Section: Admin Review -->
+    <section id="section-admin" class="panel-section hidden" aria-labelledby="heading-admin">
+      <div class="section-head">
+        <h2>Admin Escalation Review</h2>
+        <button id="btn-refresh-admin" type="button" class="btn btn-secondary">Refresh Admin Queue</button>
+      </div>
+      <div id="admin-claims-list" class="card-grid"></div>
+      <div class="card mt-lg">
+        <h3>Full System Audit Log</h3>
+        <div id="admin-audit-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Lost &amp; Found Detective &middot; Campus Life Vertical &middot; Accessible Multi-Agent Platform</p>
+    </div>
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

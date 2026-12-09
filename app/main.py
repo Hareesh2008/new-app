@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
@@ -65,6 +68,14 @@ def create_app() -> FastAPI:
             "frame-ancestors 'none'"
         )
         return response
+
+    static_dir = Path(__file__).resolve().parent / "static"
+    application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    @application.get("/", include_in_schema=False)
+    def serve_frontend() -> FileResponse:
+        """Serve the accessible single-page frontend."""
+        return FileResponse(static_dir / "index.html")
 
     @application.get("/health", tags=["system"])
     def health_check() -> dict[str, str]:
