@@ -51,8 +51,7 @@ def list_my_claims(
         match_ids = list(
             db.scalars(
                 select(Match.id).where(
-                    (Match.lost_item_id.in_(my_item_ids))
-                    | (Match.found_item_id.in_(my_item_ids))
+                    (Match.lost_item_id.in_(my_item_ids)) | (Match.found_item_id.in_(my_item_ids))
                 )
             ).all()
         )

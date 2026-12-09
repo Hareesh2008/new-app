@@ -98,8 +98,7 @@ def list_my_matches(
             db.scalars(
                 select(Match)
                 .where(
-                    (Match.lost_item_id.in_(my_item_ids))
-                    | (Match.found_item_id.in_(my_item_ids))
+                    (Match.lost_item_id.in_(my_item_ids)) | (Match.found_item_id.in_(my_item_ids))
                 )
                 .order_by(Match.total_score.desc(), Match.created_at.desc())
                 .offset((page - 1) * page_size)

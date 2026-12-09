@@ -112,8 +112,7 @@ class VerificationAgent(BaseAgent):
                 "max_attempts": MAX_VERIFICATION_ATTEMPTS,
                 "is_locked": False,
                 "reason": (
-                    "No private details available for automated check; "
-                    "routed to admin review."
+                    "No private details available for automated check; " "routed to admin review."
                 ),
             }
 
@@ -155,9 +154,7 @@ class VerificationAgent(BaseAgent):
             locked = new_attempts >= MAX_VERIFICATION_ATTEMPTS
             if locked:
                 outcome = "needs_admin_review"
-                reason = (
-                    "Verification failed 3 times; claim locked and escalated to administrator."
-                )
+                reason = "Verification failed 3 times; claim locked and escalated to administrator."
             else:
                 outcome = "rejected"
                 remaining = MAX_VERIFICATION_ATTEMPTS - new_attempts

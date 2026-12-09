@@ -30,9 +30,7 @@ def test_all_tables_and_indexes_created(db_session: Session) -> None:
     assert "private_details_normalized" not in ItemPublicOut.model_fields
     assert "private_details_normalized" not in ItemOwnerOut.model_fields
     assert hasattr(ItemReport, "private_details_normalized")
-    assert all(
-        model is not None for model in (Match, Claim, Notification, AgentAuditLog)
-    )
+    assert all(model is not None for model in (Match, Claim, Notification, AgentAuditLog))
 
 
 def test_password_hash_and_verify() -> None:

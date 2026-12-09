@@ -108,9 +108,7 @@ class ImageAgent(BaseAgent):
 
     def extract_features(self, image_source: Path | bytes) -> dict[str, Any]:
         """Extract cached visual features from an image file path or raw bytes."""
-        raw_bytes = (
-            image_source.read_bytes() if isinstance(image_source, Path) else image_source
-        )
+        raw_bytes = image_source.read_bytes() if isinstance(image_source, Path) else image_source
         with Image.open(io.BytesIO(raw_bytes)) as opened:
             img = ImageOps.exif_transpose(opened).convert("RGB")
             orig_w, orig_h = img.size

@@ -159,11 +159,7 @@ class OrchestratorAgent(BaseAgent):
             .limit(100)
         )
         pool = list(db.scalars(stmt).all())
-        return [
-            cand
-            for cand in pool
-            if score_category(item.category, cand.category)[0] > 0.0
-        ]
+        return [cand for cand in pool if score_category(item.category, cand.category)[0] > 0.0]
 
     def process_new_report(self, db: Session, item: ItemReport) -> list[Match]:
         """Run full analyse -> prefilter -> score -> persist -> notify pipeline on a report."""
