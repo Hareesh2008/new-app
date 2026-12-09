@@ -147,6 +147,13 @@ class Settings(BaseSettings):
 
     # Ephemeral fallback ensures no secret is hardcoded while allowing local runs.
     secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+
+    @model_validator(mode="after")
+    def ensure_non_empty_secret(self) -> Settings:
+        """Replace blank SECRET_KEY env var with an ephemeral runtime secret."""
+        if not self.secret_key.strip():
+            self.secret_key = secrets.token_urlsafe(32)
+        return self
     access_token_expire_minutes: int = Field(default=60, ge=5, le=1440)
     cookie_secure: bool = False
     cookie_name: str = "lfd_session"
@@ -161,6 +168,10 @@ class Settings(BaseSettings):
     login_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
     verify_rate_limit_max: int = Field(default=10, ge=1, le=1000)
     verify_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+    ai_rate_limit_max: int = Field(default=20, ge=1, le=1000)
+    ai_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+    chat_rate_limit_max: int = Field(default=25, ge=1, le=1000)
+    chat_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
 
     match_threshold: float = Field(default=0.60, ge=0.0, le=1.0)
     candidate_time_window_hours: int = Field(default=720, ge=1, le=8760)
@@ -172,6 +183,13 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+
+    @model_validator(mode="after")
+    def default_blank_gemini_model(self) -> Settings:
+        """Default blank GEMINI_MODEL env var to gemini-2.5-flash."""
+        if not self.gemini_model.strip():
+            self.gemini_model = "gemini-2.5-flash"
+        return self
 
     smtp_host: str = ""
     smtp_port: int = 587

@@ -131,6 +131,11 @@ async function loadMetadata() {
   const meta = await apiFetch("/api/meta");
   state.locations = meta.locations || [];
   state.categories = meta.categories || [];
+  const modeBadge = document.getElementById("ai-mode-badge");
+  if (modeBadge) {
+    modeBadge.textContent = meta.mode_label || "Local mode";
+    modeBadge.className = meta.ai_enhanced ? "badge badge-high" : "badge badge-neutral";
+  }
   populateDropdown("filter-category", state.categories, "All categories");
   populateDropdown("filter-location", state.locations, "All locations");
   populateDropdown("report-category", state.categories, null);
@@ -348,6 +353,9 @@ async function loadDashboard() {
           el("span", confidenceBadgeClass(m.confidence_label), `${pct}% — ${m.confidence_label} confidence`)
         );
         row.appendChild(heading);
+        if (m.why_matched) {
+          row.appendChild(el("p", "muted", m.why_matched));
+        }
 
         const ul = el("ul", "reason-list");
         (m.reasons || []).forEach((r) => {

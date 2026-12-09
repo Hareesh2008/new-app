@@ -84,11 +84,15 @@ def create_app() -> FastAPI:
         return {"status": "ok", "app": settings.app_name}
 
     @application.get("/api/meta", tags=["system"])
-    def get_metadata() -> dict[str, list[str]]:
-        """Return configurable campus locations and supported item categories."""
+    def get_metadata() -> dict[str, object]:
+        """Return configurable campus locations, item categories, and AI mode status."""
+        current_settings = get_settings()
+        ai_enhanced = bool(current_settings.gemini_api_key.strip())
         return {
             "locations": list(CAMPUS_LOCATIONS),
             "categories": list(ITEM_CATEGORIES),
+            "ai_enhanced": ai_enhanced,
+            "mode_label": "AI-enhanced" if ai_enhanced else "Local mode",
         }
 
     application.include_router(auth_router)

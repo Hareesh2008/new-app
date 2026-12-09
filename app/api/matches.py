@@ -8,14 +8,62 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.claim import Claim
 from app.models.item import ItemReport
 from app.models.match import Match
 from app.models.user import User
+from app.services.gemini_client import GeminiClient
 
 router = APIRouter(prefix="/api/matches", tags=["matches"])
+
+
+def _build_why_matched(
+    match: Match,
+    lost: ItemReport | None,
+    found: ItemReport | None,
+    reasons: list[dict],
+) -> tuple[str, str]:
+    """Generate a 2-sentence plain-English explanation and return (summary, mode_label)."""
+    strong_parts: list[str] = []
+    if match.category_score >= 0.9:
+        cat = lost.category if lost else "item"
+        strong_parts.append(f"same category ({cat})")
+    if match.location_score >= 0.7:
+        loc = (found.location if found else "campus").replace("_", " ")
+        strong_parts.append(f"nearby location ({loc})")
+    if match.image_score >= 0.7:
+        strong_parts.append("similar visual features")
+    if match.description_score >= 0.55:
+        strong_parts.append("matching description keywords")
+    if match.time_score >= 0.75:
+        strong_parts.append("close timing")
+
+    factor_phrase = ", ".join(strong_parts) if strong_parts else "combined multi-factor similarity"
+    local_summary = (
+        f"These reports scored {round(match.total_score * 100)}% overall due to {factor_phrase}. "
+        f"Verify private identifying details before confirming handover."
+    )
+
+    settings = get_settings()
+    if settings.gemini_api_key.strip():
+        client = GeminiClient(
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+        )
+        ai_summary = client.explain_match(
+            {
+                "total_score": match.total_score,
+                "lost_name": lost.name if lost else "",
+                "found_name": found.name if found else "",
+                "factors": [{"factor": r.get("factor"), "score": r.get("score")} for r in reasons],
+            }
+        )
+        if ai_summary:
+            return ai_summary, "AI-enhanced"
+    return local_summary, "Local mode"
 
 
 def _serialize_match(db: Session, match: Match) -> dict:
@@ -25,6 +73,7 @@ def _serialize_match(db: Session, match: Match) -> dict:
         select(Claim).where(Claim.match_id == match.id).order_by(Claim.created_at.desc())
     )
     reasons = json.loads(match.reasons_json) if match.reasons_json else []
+    why_matched, analysis_mode = _build_why_matched(match, lost, found, reasons)
 
     return {
         "id": match.id,
@@ -63,6 +112,8 @@ def _serialize_match(db: Session, match: Match) -> dict:
         "time_score": match.time_score,
         "category_score": match.category_score,
         "confidence_label": match.confidence_label,
+        "why_matched": why_matched,
+        "analysis_mode": analysis_mode,
         "reasons": reasons,
         "status": match.status,
         "claim_id": claim.id if claim else None,

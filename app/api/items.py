@@ -5,15 +5,28 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.agents.description_agent import DescriptionAgent
 from app.agents.orchestrator_agent import OrchestratorAgent
 from app.agents.verification_agent import VerificationAgent
+from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.rate_limit import ai_rate_limiter
 from app.core.security import get_current_user
 from app.models.item import ItemReport
 from app.models.user import User
@@ -128,8 +141,45 @@ def list_my_items(
     return [_to_owner_out(r) for r in rows]
 
 
+class ImproveDescriptionRequest(BaseModel):
+    """Input payload for the 'Improve my description' assistant."""
+
+    report_type: str = Field(default="lost", max_length=16)
+    name: str = Field(default="", max_length=120)
+    category: str = Field(default="", max_length=50)
+    colour: str = Field(default="", max_length=40)
+    brand: str = Field(default="", max_length=80)
+    description: str = Field(min_length=3, max_length=2000)
+
+
+def _run_background_matching(bind, item_id: int) -> None:
+    """Run orchestrator matching in a background task with its own scoped DB session."""
+    with Session(bind=bind) as bg_db:
+        item = bg_db.scalar(select(ItemReport).where(ItemReport.id == item_id))
+        if item is None:
+            return
+        OrchestratorAgent().process_new_report(bg_db, item)
+        bg_db.commit()
+
+
+@router.post("/improve-description")
+def improve_item_description(
+    payload: ImproveDescriptionRequest,
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Suggest clearer description wording and missing details with AI rate limiting."""
+    settings = get_settings()
+    ai_rate_limiter.check(
+        key=f"ai:{current_user.id}",
+        max_requests=settings.ai_rate_limit_max,
+        window_seconds=settings.ai_rate_limit_window_seconds,
+    )
+    return DescriptionAgent().suggest_improvement(payload.model_dump())
+
+
 @router.post("", response_model=ItemOwnerOut, status_code=status.HTTP_201_CREATED)
 async def create_item_report(
+    background_tasks: BackgroundTasks,
     report_type: str = Form(...),
     name: str = Form(...),
     category: str = Form(...),
@@ -144,7 +194,15 @@ async def create_item_report(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ItemOwnerOut:
-    """Create a lost or found report, cache image features, and trigger orchestrator matching."""
+    """Create a lost or found report, cache image features, and queue background matching."""
+    settings = get_settings()
+    if settings.gemini_api_key.strip() and photo is not None and photo.filename:
+        ai_rate_limiter.check(
+            key=f"ai:{current_user.id}",
+            max_requests=settings.ai_rate_limit_max,
+            window_seconds=settings.ai_rate_limit_window_seconds,
+        )
+
     try:
         validated = ItemCreate(
             report_type=report_type,  # type: ignore[arg-type]
@@ -192,11 +250,10 @@ async def create_item_report(
         status="REPORTED",
     )
     db.add(item)
-    db.flush()
-
-    OrchestratorAgent().process_new_report(db, item)
     db.commit()
     db.refresh(item)
+
+    background_tasks.add_task(_run_background_matching, db.get_bind(), item.id)
     return _to_owner_out(item)
 
 

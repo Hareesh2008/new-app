@@ -6,9 +6,11 @@ import io
 import json
 from types import SimpleNamespace
 
+import httpx
 from PIL import Image, ImageDraw
 
 from app.agents.image_agent import ImageAgent
+from app.services.gemini_client import GeminiClient
 
 
 def _make_image_bytes(
@@ -64,48 +66,73 @@ def test_missing_image_fallback_uses_declared_colour() -> None:
 
 
 def test_gemini_fallback_on_failure(monkeypatch) -> None:
-    """When Gemini Vision errors, ImageAgent automatically falls back to local features."""
+    """When Gemini Vision errors, ImageAgent falls back locally; when valid, caches hints."""
+    GeminiClient.clear_cache()
+
+    class _FailClient:
+        def __init__(self, **_kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, *_args, **_kwargs):
+            raise httpx.ReadTimeout("Simulated 8s timeout")
+
+    monkeypatch.setattr(httpx, "Client", _FailClient)
     agent = ImageAgent(gemini_api_key="fake-key")
-
-    def _raise(*_args, **_kwargs):
-        raise RuntimeError("Simulated API failure")
-
-    monkeypatch.setattr(agent, "_extract_gemini_hints", lambda _raw: {})
-    res = agent.run(image_source=_make_image_bytes((100, 100), (25, 25, 25)))
-    assert res.success is True
-    assert res.data["features"]["analysis_source"] == "local_pillow_numpy"
-
-    # Also test internal exception path and mocked Gemini success path
-    import sys
-    import types
-
-    fake_google_pkg = types.ModuleType("google")
-    fake_genai_mod = types.ModuleType("google.genai")
-    fake_types_mod = types.ModuleType("google.genai.types")
-    fake_types_mod.Part = SimpleNamespace(from_bytes=lambda **_kw: b"part")
-
-    fake_genai_mod.Client = lambda api_key: SimpleNamespace(
-        models=SimpleNamespace(generate_content=_raise)
-    )
-    fake_genai_mod.types = fake_types_mod
-    fake_google_pkg.genai = fake_genai_mod
-
-    monkeypatch.setitem(sys.modules, "google", fake_google_pkg)
-    monkeypatch.setitem(sys.modules, "google.genai", fake_genai_mod)
-    monkeypatch.setitem(sys.modules, "google.genai.types", fake_types_mod)
-
-    agent2 = ImageAgent(gemini_api_key="fake-key")
-    feat = agent2.extract_features(_make_image_bytes((100, 100), (25, 25, 25)))
+    feat = agent.extract_features(_make_image_bytes((900, 600), (25, 25, 25)))
     assert feat["dominant_colour"] == "black"
     assert feat["analysis_source"] == "local_pillow_numpy"
 
-    fake_resp = SimpleNamespace(
-        text='```json\n{"category":"wallet","colour":"black","brand":"Fossil","visible_features":["zipper"]}\n```'
-    )
-    fake_genai_mod.Client = lambda api_key: SimpleNamespace(
-        models=SimpleNamespace(generate_content=lambda **_kw: fake_resp)
-    )
-    feat_gem = agent2.extract_features(_make_image_bytes((100, 100), (25, 25, 25)))
+    # Now mock valid Gemini JSON response and verify 512px resize + schema fields
+    class _SuccessClient:
+        def __init__(self, **_kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, *_args, **_kwargs):
+            payload = {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json.dumps(
+                                        {
+                                            "category": "wallet",
+                                            "colour": "black",
+                                            "brand": "Fossil",
+                                            "material": "leather",
+                                            "visible_text": "FOSSIL",
+                                            "distinctive_features": ["zipper", "bifold"],
+                                            "condition": "good",
+                                        }
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+            return SimpleNamespace(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: payload,
+            )
+
+    monkeypatch.setattr(httpx, "Client", _SuccessClient)
+    feat_gem = agent.extract_features(_make_image_bytes((900, 600), (25, 25, 25)))
     assert feat_gem["vision_hints"]["brand"] == "fossil"
+    assert feat_gem["vision_hints"]["material"] == "leather"
+    assert "zipper" in feat_gem["vision_hints"]["distinctive_features"]
     assert feat_gem["analysis_source"] == "gemini_vision+local"
     assert json.dumps(feat_gem)

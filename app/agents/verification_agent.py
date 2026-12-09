@@ -8,7 +8,8 @@ from typing import Any
 from rapidfuzz import fuzz
 
 from app.agents.base import AgentResult, BaseAgent
-from app.core.config import MAX_VERIFICATION_ATTEMPTS
+from app.core.config import MAX_VERIFICATION_ATTEMPTS, get_settings
+from app.services.gemini_client import GeminiClient
 
 _QUESTION_TEMPLATES: list[tuple[tuple[str, ...], str]] = [
     (
@@ -31,6 +32,13 @@ class VerificationAgent(BaseAgent):
 
     agent_name = "VerificationAgent"
 
+    def __init__(self, gemini_api_key: str | None = None) -> None:
+        settings = get_settings()
+        self.gemini_api_key = (
+            gemini_api_key if gemini_api_key is not None else settings.gemini_api_key
+        ).strip()
+        self.gemini_model = settings.gemini_model
+
     @staticmethod
     def normalize_private_details(text: str | None) -> str:
         """Normalise finder's private details before storage (never exposed publicly)."""
@@ -46,6 +54,22 @@ class VerificationAgent(BaseAgent):
     ) -> list[dict[str, str]]:
         """Generate non-leaking verification prompts based on private detail categories."""
         norm = (private_details_normalized or "").lower()
+        secret_tokens = {tok for tok in re.findall(r"[a-z0-9]{4,}", norm)}
+
+        client = GeminiClient(api_key=self.gemini_api_key, model=self.gemini_model)
+        if client.is_enabled and norm:
+            ai_questions = client.generate_verification_questions(norm, item_category)
+            if ai_questions:
+                safe_questions: list[dict[str, str]] = []
+                for prompt_text in ai_questions:
+                    lower_prompt = prompt_text.lower()
+                    if not any(tok in lower_prompt for tok in secret_tokens):
+                        safe_questions.append(
+                            {"id": f"q{len(safe_questions) + 1}", "prompt": prompt_text.strip()}
+                        )
+                if len(safe_questions) >= 2:
+                    return safe_questions[:3]
+
         questions: list[dict[str, str]] = []
 
         for keywords, prompt in _QUESTION_TEMPLATES:
@@ -136,13 +160,26 @@ class VerificationAgent(BaseAgent):
         token_set = fuzz.token_set_ratio(combined_answer, expected) / 100.0
         token_sort = fuzz.token_sort_ratio(combined_answer, expected) / 100.0
         partial = fuzz.partial_ratio(combined_answer, expected) / 100.0
-        similarity = round(float(0.55 * token_set + 0.25 * token_sort + 0.20 * partial), 4)
+        fuzzy_sim = round(float(0.55 * token_set + 0.25 * token_sort + 0.20 * partial), 4)
+
+        similarity = fuzzy_sim
+        semantic_note = ""
+        gemini = GeminiClient(api_key=self.gemini_api_key, model=self.gemini_model)
+        if gemini.is_enabled:
+            judgement = gemini.judge_verification(expected, combined_answer)
+            if judgement is not None:
+                blended = round(0.75 * judgement.confidence + 0.25 * fuzzy_sim, 4)
+                if judgement.decision == "pass" or judgement.semantic_match:
+                    similarity = max(fuzzy_sim, blended)
+                elif judgement.decision == "fail":
+                    similarity = min(fuzzy_sim, blended)
+                semantic_note = " (AI semantic check applied)"
 
         new_attempts = current_attempts + 1
         if similarity >= 0.72:
             outcome = "verified"
             locked = False
-            reason = f"Ownership details verified (similarity={similarity:.2f})."
+            reason = f"Ownership details verified (similarity={similarity:.2f}){semantic_note}."
         elif similarity >= 0.45:
             outcome = "needs_admin_review"
             locked = new_attempts >= MAX_VERIFICATION_ATTEMPTS

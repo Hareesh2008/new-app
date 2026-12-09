@@ -41,3 +41,5 @@ class RateLimiter:
 
 login_rate_limiter = RateLimiter()
 verify_rate_limiter = RateLimiter()
+ai_rate_limiter = RateLimiter()
+chat_rate_limiter = RateLimiter()

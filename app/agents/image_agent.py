@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -13,6 +12,7 @@ from PIL import Image, ImageOps
 
 from app.agents.base import AgentResult, BaseAgent
 from app.core.config import get_settings
+from app.services.gemini_client import GeminiClient
 
 logger = logging.getLogger("lost_found_detective.image_agent")
 
@@ -145,41 +145,26 @@ class ImageAgent(BaseAgent):
 
         return features
 
-    def _extract_gemini_hints(self, raw_bytes: bytes) -> dict[str, Any]:
-        """Optionally query Gemini Vision for structured item hints; fall back silently."""
-        try:
-            from google import genai
-            from google.genai import types
+    def _prepare_gemini_jpeg(self, raw_bytes: bytes) -> bytes:
+        """Resize to max 512px and re-encode as EXIF-stripped JPEG for Gemini Vision."""
+        with Image.open(io.BytesIO(raw_bytes)) as opened:
+            clean = ImageOps.exif_transpose(opened).convert("RGB")
+            clean.thumbnail((512, 512), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            clean.save(buf, format="JPEG", quality=85)
+            return buf.getvalue()
 
-            client = genai.Client(api_key=self.gemini_api_key)
-            prompt = (
-                "Identify the single campus lost/found object in this photo. "
-                "Return strict JSON with keys: category, colour, brand, visible_features "
-                "(list of short strings)."
-            )
-            response = client.models.generate_content(
-                model=self.gemini_model,
-                contents=[
-                    types.Part.from_bytes(data=raw_bytes, mime_type="image/jpeg"),
-                    prompt,
-                ],
-            )
-            text = (response.text or "").strip()
-            if text.startswith("```"):
-                text = text.strip("`").removeprefix("json").strip()
-            parsed = json.loads(text)
-            if isinstance(parsed, dict):
-                return {
-                    "category": str(parsed.get("category", "")).lower(),
-                    "colour": str(parsed.get("colour", "")).lower(),
-                    "brand": str(parsed.get("brand", "")).lower(),
-                    "visible_features": [
-                        str(x).lower() for x in parsed.get("visible_features", [])[:6]
-                    ],
-                }
-        except Exception as exc:  # noqa: BLE001 - intentional graceful fallback
-            logger.warning("Gemini vision unavailable, using local fallback: %s", exc)
-        return {}
+    def _extract_gemini_hints(self, raw_bytes: bytes) -> dict[str, Any]:
+        """Optionally query Gemini Vision via httpx client; fall back silently on failure."""
+        try:
+            prepared = self._prepare_gemini_jpeg(raw_bytes)
+        except Exception:  # noqa: BLE001
+            prepared = raw_bytes
+        client = GeminiClient(api_key=self.gemini_api_key, model=self.gemini_model)
+        result = client.analyze_image(prepared)
+        if result is None:
+            return {}
+        return result.model_dump()
 
     def compare(
         self,
