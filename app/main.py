@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.claims import router as claims_router
+from app.api.demo import router as demo_router
 from app.api.items import router as items_router
 from app.api.matches import router as matches_router
 from app.api.notifications import router as notifications_router
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     application.include_router(claims_router)
     application.include_router(notifications_router)
     application.include_router(admin_router)
+    application.include_router(demo_router)
 
     return application
 
