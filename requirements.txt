@@ -1,0 +1,27 @@
+# Core Web & ORM
+fastapi==0.136.3
+uvicorn==0.41.0
+SQLAlchemy==2.0.50
+pydantic==2.13.4
+pydantic-settings==2.14.2
+python-dotenv==1.2.2
+python-multipart==0.0.27
+
+# Security & Auth
+bcrypt==5.0.0
+PyJWT==2.13.0
+
+# Lightweight Image & Text Processing (no heavy ML frameworks)
+pillow==12.2.0
+numpy==2.2.6
+rapidfuzz==3.14.7
+
+# Optional Gemini Vision fallback (only used if GEMINI_API_KEY is set)
+# google-genai==1.66.0
+
+# Testing & Quality
+httpx==0.28.1
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
+black==26.5.1
