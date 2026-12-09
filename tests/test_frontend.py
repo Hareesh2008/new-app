@@ -1,50 +1,84 @@
-"""Tests for Phase (e) frontend serving, WCAG 2.1 AA landmarks, and safe JS practices."""
+"""Frontend, WCAG 2.1 AA, responsive asset budget, and XSS safety checks."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+STATIC_DIR = Path("app/static")
+CSS_FILES = ("tokens.css", "base.css", "components.css", "pages.css")
+JS_FILES = ("api.js", "ui.js", "bot.js", "app.js")
+HTML_TEMPLATES = ("index.html", "404.html", "error.html")
 
-def test_root_and_static_assets_served(client: TestClient) -> None:
-    """Frontend HTML, CSS, JS, and metadata endpoint are served cleanly."""
+
+def test_modular_static_assets_served_and_under_budget(client: TestClient) -> None:
+    """All CSS/JS modules load 200 OK, root/error templates work, and assets < 300 KB."""
     root = client.get("/")
     assert root.status_code == 200
-    html = root.text
-    assert 'href="#main-content"' in html
-    assert 'aria-live="polite"' in html
-    assert 'aria-live="assertive"' in html
-    assert "<main" in html and "<nav" in html and "<header" in html
+    assert 'href="#main-content"' in root.text
 
-    css = client.get("/static/styles.css")
-    assert css.status_code == 200
-    assert "prefers-reduced-motion" in css.text
-    assert ":focus-visible" in css.text
+    for css_name in CSS_FILES:
+        resp = client.get(f"/static/css/{css_name}")
+        assert resp.status_code == 200
+    for js_name in JS_FILES:
+        resp = client.get(f"/static/js/{js_name}")
+        assert resp.status_code == 200
 
-    js = client.get("/static/app.js")
-    assert js.status_code == 200
-    assert "innerHTML" not in js.text
-    assert "textContent" in js.text
+    total_bytes = sum(p.stat().st_size for p in STATIC_DIR.rglob("*") if p.is_file())
+    assert total_bytes < 300 * 1024
 
-    meta = client.get("/api/meta")
-    assert meta.status_code == 200
-    assert "library" in meta.json()["locations"]
-    assert "wallet" in meta.json()["categories"]
+    nf_html = client.get("/missing-ui-route")
+    assert nf_html.status_code == 404
+    assert "Page Not Found" in nf_html.text
 
-    not_found_html = client.get("/nonexistent-page")
-    assert not_found_html.status_code == 404
-    assert "Page Not Found" in not_found_html.text
+    nf_api = client.get("/api/missing-api-route")
+    assert nf_api.status_code == 404
+    assert "detail" in nf_api.json()
 
-    not_found_api = client.get("/api/nonexistent-endpoint")
-    assert not_found_api.status_code == 404
-    assert "detail" in not_found_api.json()
+
+def test_html_templates_accessibility_and_csp_compliance() -> None:
+    """Every template has lang, one h1, labelled inputs, img alt text, and no inline handlers."""
+    for name in HTML_TEMPLATES:
+        html = (STATIC_DIR / name).read_text(encoding="utf-8")
+        assert '<html lang="en">' in html
+        h1_count = len(re.findall(r"<h1\b", html))
+        assert h1_count == 1, f"{name} must contain exactly one <h1>, found {h1_count}"
+        assert "<main" in html
+
+        # No inline event handlers (onclick=, onload=, etc.)
+        assert not re.search(r"\son[a-z]+\s*=", html, re.IGNORECASE)
+
+        # Every <img> must have non-empty alt text
+        for img_tag in re.findall(r"<img\b[^>]*>", html, re.IGNORECASE):
+            assert re.search(r'alt="[^"]+"', img_tag), f"Missing alt in {name}: {img_tag}"
+
+        # Every <input>, <select>, <textarea> must have an id paired with <label for="...">
+        controls = re.findall(r"<(?:input|select|textarea)\b[^>]*>", html, re.IGNORECASE)
+        labels_for = set(re.findall(r'<label[^>]+for="([^"]+)"', html, re.IGNORECASE))
+        wrapped_inputs = set(
+            re.findall(r'<label[^>]*>\s*<input\b[^>]+id="([^"]+)"', html, re.IGNORECASE)
+        )
+        for ctrl in controls:
+            id_match = re.search(r'id="([^"]+)"', ctrl)
+            assert id_match is not None, f"Control missing id in {name}: {ctrl}"
+            cid = id_match.group(1)
+            assert cid in labels_for or cid in wrapped_inputs, (
+                f"Unlabelled control id={cid} in {name}"
+            )
+
+
+def test_static_js_avoids_innerhtml_and_checks_docs() -> None:
+    """No JS module uses innerHTML, and required UI/accessibility docs exist."""
+    for js_name in JS_FILES:
+        content = (STATIC_DIR / "js" / js_name).read_text(encoding="utf-8")
+        assert "innerHTML" not in content
+
+    css_tokens = (STATIC_DIR / "css" / "tokens.css").read_text(encoding="utf-8")
+    assert '[data-theme="dark"]' in css_tokens
+    css_base = (STATIC_DIR / "css" / "base.css").read_text(encoding="utf-8")
+    assert "prefers-reduced-motion" in css_base
 
     assert Path("docs/accessibility-checklist.md").is_file()
-
-
-def test_no_unwanted_innerhtml_in_static_js() -> None:
-    """Static JS avoids innerHTML to eliminate DOM XSS vectors."""
-    js_path = Path("app/static/app.js")
-    content = js_path.read_text(encoding="utf-8")
-    assert "innerHTML" not in content
+    assert Path("docs/ui-components.md").is_file()

@@ -4,445 +4,648 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lost &amp; Found Detective — Campus Smart Assistant</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/pages.css">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <div class="brand-row">
-        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <circle cx="11" cy="11" r="7"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-        </svg>
-        <div class="brand">
-          <h1>Lost &amp; Found Detective</h1>
-          <p class="subtitle">Campus Life Multi-Agent Recovery Platform</p>
-        </div>
-      </div>
+  <!-- Inline SVG Icon Sprite (no external icon CDN) -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="sr-only" aria-hidden="true">
+    <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="11" cy="11" r="7"></circle>
+      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+    </symbol>
+    <symbol id="icon-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+      <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+    </symbol>
+    <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="4"></circle>
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+    </symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </symbol>
+    <symbol id="icon-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path>
+    </symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="9"></circle>
+      <line x1="12" y1="8" x2="12" y2="16"></line>
+      <line x1="8" y1="12" x2="16" y2="12"></line>
+    </symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+      <path d="m9 12 2 2 4-4"></path>
+    </symbol>
+    <symbol id="icon-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+    </symbol>
+    <symbol id="icon-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="8" r="4"></circle>
+      <path d="M4 21a8 8 0 0 1 16 0"></path>
+    </symbol>
+  </svg>
 
-      <div class="header-actions">
-        <span id="ai-mode-badge" class="badge badge-neutral" aria-live="polite">Local mode</span>
-        <button id="btn-theme-toggle" type="button" class="btn btn-secondary" aria-pressed="false">
-          Dark theme
+  <!-- Sticky Top Navbar -->
+  <header class="topbar">
+    <div class="container topbar__inner">
+      <a href="#home" class="topbar__brand" data-nav="home">
+        <svg class="icon icon--lg" aria-hidden="true"><use href="#icon-search"></use></svg>
+        <span class="topbar__title">Lost &amp; Found Detective</span>
+      </a>
+
+      <nav class="topbar__actions" aria-label="Primary navigation">
+        <button type="button" class="btn btn--ghost nav-link" data-nav="home" aria-current="page">Home</button>
+        <button type="button" class="btn btn--secondary nav-link" data-nav="report-lost">Report Lost</button>
+        <button type="button" class="btn btn--primary nav-link" data-nav="report-found">Report Found</button>
+        <button type="button" class="btn btn--ghost nav-link" data-nav="browse">Search</button>
+        <button type="button" class="btn btn--ghost nav-link" data-nav="dashboard" aria-label="Dashboard and notifications">
+          <svg class="icon" aria-hidden="true"><use href="#icon-bell"></use></svg>
+          <span>Matches</span>
+          <span id="nav-unread-badge" class="badge badge--warning hidden">0</span>
         </button>
-        <button id="btn-open-bot" type="button" class="btn btn-secondary">
-          Detective Bot
+        <button type="button" id="nav-admin-btn" class="btn btn--ghost nav-link hidden" data-nav="admin">Admin</button>
+        <span id="ai-mode-badge" class="badge badge--neutral" aria-live="polite">Local mode</span>
+        <button id="btn-theme-toggle" type="button" class="btn btn--ghost" aria-pressed="false" aria-label="Toggle color theme">
+          <svg class="icon" aria-hidden="true"><use href="#icon-sun"></use></svg>
+          <span id="theme-label">Dark</span>
         </button>
-        <button id="btn-load-demo" type="button" class="btn btn-secondary">
-          Load Demo Scenario
+        <button id="btn-load-demo" type="button" class="btn btn--secondary">Demo Data</button>
+        <button id="nav-auth-btn" type="button" class="btn btn--secondary nav-link" data-nav="auth">
+          <span id="user-avatar" class="avatar hidden" aria-hidden="true">U</span>
+          <span id="user-status-text">Sign in</span>
         </button>
-        <div id="user-badge" class="user-badge" aria-live="polite">
-          <span id="user-status-text">Not signed in</span>
-          <button id="btn-logout" type="button" class="btn btn-ghost hidden">Sign out</button>
-        </div>
+        <button id="btn-logout" type="button" class="btn btn--ghost hidden">Sign out</button>
+      </nav>
+
+      <div class="topbar__mobile-actions">
+        <button id="btn-theme-mobile" type="button" class="btn btn--ghost" aria-label="Toggle color theme">
+          <svg class="icon" aria-hidden="true"><use href="#icon-sun"></use></svg>
+        </button>
+        <button id="btn-hamburger" type="button" class="btn btn--secondary" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open menu">
+          <svg class="icon" aria-hidden="true"><use href="#icon-menu"></use></svg>
+        </button>
       </div>
     </div>
 
-    <nav class="main-nav" aria-label="Primary navigation">
-      <div class="container nav-list">
-        <button type="button" class="nav-btn active" data-section="browse" aria-current="page">
-          Public Found Items
-        </button>
-        <button type="button" class="nav-btn" data-section="report">
-          Report Lost / Found
-        </button>
-        <button type="button" class="nav-btn" data-section="dashboard">
-          My Dashboard
-          <span id="nav-unread-badge" class="badge badge-medium hidden">0</span>
-        </button>
-        <button type="button" class="nav-btn" data-section="activity">
-          Agent Activity
-        </button>
-        <button type="button" id="nav-admin-btn" class="nav-btn hidden" data-section="admin">
-          Admin Review
-        </button>
-        <button type="button" id="nav-auth-btn" class="nav-btn" data-section="auth">
-          Sign In / Register
-        </button>
-      </div>
-    </nav>
+    <div id="mobile-drawer" class="mobile-drawer hidden">
+      <button type="button" class="btn btn--ghost nav-link" data-nav="home">Home</button>
+      <button type="button" class="btn btn--secondary nav-link" data-nav="report-lost">Report Lost</button>
+      <button type="button" class="btn btn--primary nav-link" data-nav="report-found">Report Found</button>
+      <button type="button" class="btn btn--ghost nav-link" data-nav="browse">Search Found Items</button>
+      <button type="button" class="btn btn--ghost nav-link" data-nav="dashboard">My Dashboard</button>
+      <button type="button" id="mobile-admin-btn" class="btn btn--ghost nav-link hidden" data-nav="admin">Admin Dashboard</button>
+      <button type="button" id="mobile-demo-btn" class="btn btn--secondary">Load Demo Scenario</button>
+      <button type="button" id="mobile-auth-btn" class="btn btn--secondary nav-link" data-nav="auth">Sign In / Profile</button>
+    </div>
   </header>
 
-  <main id="main-content" class="container main-container" tabindex="-1">
-    <div id="live-status" class="banner banner-info hidden" role="status" aria-live="polite"></div>
-    <div id="live-alert" class="banner banner-error hidden" role="alert" aria-live="assertive"></div>
+  <main id="main-content" class="container main-wrap" tabindex="-1">
+    <div id="live-status" class="banner banner--info hidden" role="status" aria-live="polite"></div>
+    <div id="live-alert" class="banner banner--error hidden" role="alert" aria-live="assertive"></div>
 
-    <!-- Landing Hero -->
-    <section class="hero" aria-labelledby="hero-heading">
-      <div class="hero-grid">
-        <div>
-          <h2 id="hero-heading">Lost something? Let our AI detective find it</h2>
-          <p class="muted">
-            Seven specialist agents match photos, synonyms, campus locations, and timestamps,
-            then verify ownership privately before coordinating safe campus handover.
-          </p>
-          <div class="hero-cta">
-            <button id="hero-report-lost" type="button" class="btn btn-primary">Report Lost</button>
-            <button id="hero-report-found" type="button" class="btn btn-secondary">Report Found</button>
-            <button id="hero-open-bot" type="button" class="btn btn-secondary">Ask Detective Bot</button>
+    <!-- VIEW 1: Landing + Public Search -->
+    <section id="view-home" class="page-view fade-in" aria-labelledby="hero-title">
+      <div class="hero">
+        <div class="hero__grid">
+          <div>
+            <span class="badge badge--info">Campus Life Vertical</span>
+            <h1 id="hero-title" class="hero__title mt-8">Lost something? Let our AI detective find it</h1>
+            <p class="hero__subtitle">
+              Multi-agent visual, semantic, and campus-location matching with private ownership verification
+              and one-time handover codes.
+            </p>
+            <div class="btn-group">
+              <button id="hero-report-lost" type="button" class="btn btn--primary">Report Lost</button>
+              <button id="hero-report-found" type="button" class="btn btn--accent">Report Found</button>
+              <button id="hero-open-bot" type="button" class="btn btn--secondary">Ask Detective Bot</button>
+            </div>
+          </div>
+
+          <!-- Inline SVG Campus Recovery Illustration (no external asset files) -->
+          <div class="hero__illus">
+            <svg viewBox="0 0 320 200" role="img" aria-label="Illustration of campus item matching and verification">
+              <rect x="14" y="20" width="130" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="2"></rect>
+              <circle cx="44" cy="52" r="14" fill="var(--color-primary-soft)"></circle>
+              <rect x="68" y="42" width="60" height="10" rx="4" fill="var(--color-primary)"></rect>
+              <rect x="68" y="60" width="44" height="8" rx="4" fill="var(--border)"></rect>
+              <rect x="176" y="96" width="130" height="84" rx="10" fill="var(--surface)" stroke="var(--color-accent)" stroke-width="2"></rect>
+              <circle cx="206" cy="128" r="14" fill="var(--color-accent-soft)"></circle>
+              <rect x="230" y="118" width="60" height="10" rx="4" fill="var(--color-accent)"></rect>
+              <rect x="230" y="136" width="48" height="8" rx="4" fill="var(--border)"></rect>
+              <path d="M144 62 C180 62, 145 138, 176 138" fill="none" stroke="var(--color-primary)" stroke-width="3" stroke-dasharray="6 4"></path>
+              <rect x="122" y="84" width="76" height="28" rx="14" fill="var(--success-bg)" stroke="var(--success-fg)" stroke-width="1.5"></rect>
+              <text x="160" y="102" text-anchor="middle" font-size="12" font-weight="700" fill="var(--success-fg)">94% Match</text>
+            </svg>
           </div>
         </div>
-        <div class="stats-strip" aria-label="Live campus statistics">
-          <div class="stat-tile"><span id="stat-lost" class="stat-val">0</span><span class="stat-lbl">Lost Reports</span></div>
-          <div class="stat-tile"><span id="stat-found" class="stat-val">0</span><span class="stat-lbl">Found Reports</span></div>
-          <div class="stat-tile"><span id="stat-matched" class="stat-val">0</span><span class="stat-lbl">Matches Found</span></div>
-          <div class="stat-tile"><span id="stat-recovered" class="stat-val">0</span><span class="stat-lbl">Recovered</span></div>
+
+        <div class="stats-grid" aria-label="Live campus statistics">
+          <div class="stat-card"><span id="stat-lost" class="stat-card__value">0</span><span class="stat-card__label">Lost Reports</span></div>
+          <div class="stat-card"><span id="stat-found" class="stat-card__value">0</span><span class="stat-card__label">Found Reports</span></div>
+          <div class="stat-card"><span id="stat-matched" class="stat-card__value">0</span><span class="stat-card__label">Matches Found</span></div>
+          <div class="stat-card"><span id="stat-recovered" class="stat-card__value">0</span><span class="stat-card__label">Items Recovered</span></div>
         </div>
       </div>
-      <div class="how-strip" aria-label="How it works">
-        <div class="how-step"><strong>1. Report</strong><span class="muted">Log lost or found details with optional photo.</span></div>
-        <div class="how-step"><strong>2. Multi-Agent Match</strong><span class="muted">Visual, synonym, location, and time scoring.</span></div>
-        <div class="how-step"><strong>3. Private Verify</strong><span class="muted">Answer hidden ownership questions safely.</span></div>
-        <div class="how-step"><strong>4. Safe Handover</strong><span class="muted">Meet at campus desk with one-time code.</span></div>
+
+      <section class="mt-24" aria-labelledby="how-heading">
+        <h2 id="how-heading">How it works</h2>
+        <div class="grid-4 mt-16">
+          <article class="card"><h3>1. Report</h3><p class="text-sm text-muted">Log lost or found details via stepper or Detective Bot with optional photo.</p></article>
+          <article class="card"><h3>2. Multi-Agent Score</h3><p class="text-sm text-muted">Image, Description, Location, Time, and Category agents rank matches.</p></article>
+          <article class="card"><h3>3. Private Verify</h3><p class="text-sm text-muted">VerificationAgent quizzes claimants using hidden details without leaks.</p></article>
+          <article class="card"><h3>4. Safe Handover</h3><p class="text-sm text-muted">Confirm pickup desk, slot, and one-time handover code to mark recovered.</p></article>
+        </div>
+      </section>
+
+      <section class="mt-24" aria-labelledby="agents-heading">
+        <h2 id="agents-heading">Meet the AI agents</h2>
+        <div class="agents-grid mt-16">
+          <article class="card"><h3>ImageAgent</h3><p class="text-sm text-muted">Colour histogram, dHash, shape, and optional Gemini Vision hints.</p></article>
+          <article class="card"><h3>DescriptionAgent</h3><p class="text-sm text-muted">Synonym normalisation, TF-IDF cosine, and description polish.</p></article>
+          <article class="card"><h3>LocationAgent</h3><p class="text-sm text-muted">Campus proximity graph + weekend-aware exponential time decay.</p></article>
+          <article class="card"><h3>MatchingAgent</h3><p class="text-sm text-muted">Weighted formula (35/25/20/10/10) with plain-English reasons.</p></article>
+          <article class="card"><h3>VerificationAgent</h3><p class="text-sm text-muted">Generates non-leaking questions and locks after 3 failed attempts.</p></article>
+          <article class="card"><h3>NotificationAgent</h3><p class="text-sm text-muted">In-app alerts, user channel preferences, and optional SMTP email.</p></article>
+          <article class="card"><h3>OrchestratorAgent</h3><p class="text-sm text-muted">Enforces lifecycle transitions and logs every step to Agent Activity.</p></article>
+        </div>
+      </section>
+
+      <div class="trust-strip" aria-label="Security and privacy guarantees">
+        <div class="btn-group">
+          <svg class="icon icon--lg" aria-hidden="true"><use href="#icon-shield"></use></svg>
+          <div>
+            <strong>Privacy-First Verification</strong>
+            <p class="text-sm text-muted">EXIF metadata is stripped on upload; finder private details are never exposed by any API.</p>
+          </div>
+        </div>
+        <button id="trust-browse-btn" type="button" class="btn btn--secondary nav-link" data-nav="browse">Browse Found Items</button>
       </div>
     </section>
 
-    <!-- Section: Public Found Items -->
-    <section id="section-browse" class="panel-section" aria-labelledby="heading-browse">
-      <div class="section-head">
+    <!-- VIEW 2: Public Browse / Search -->
+    <section id="view-browse" class="page-view hidden fade-in" aria-labelledby="browse-heading">
+      <div class="card__header">
         <div>
-          <h2 id="heading-browse">Public Campus Listings</h2>
-          <p class="muted">Private identifying details and contact info remain hidden to protect ownership checks.</p>
+          <h2 id="browse-heading">Browse Campus Listings</h2>
+          <p class="text-sm text-muted">Public view omits private identifying details and contact info.</p>
         </div>
       </div>
 
-      <form id="browse-filter-form" class="filter-bar" aria-label="Filter public items">
+      <form id="browse-filter-form" class="filter-bar" aria-label="Search and filter public items">
         <div class="field">
-          <label for="filter-type">Type</label>
-          <select id="filter-type" name="report_type">
+          <label for="filter-search" class="field__label">Keyword</label>
+          <input id="filter-search" class="field__control" type="search" placeholder="wallet, keys, Fossil...">
+        </div>
+        <div class="field">
+          <label for="filter-type" class="field__label">Type</label>
+          <select id="filter-type" class="field__control">
             <option value="found" selected>Found items</option>
             <option value="lost">Lost items</option>
           </select>
         </div>
         <div class="field">
-          <label for="filter-category">Category</label>
-          <select id="filter-category" name="category"><option value="">All</option></select>
+          <label for="filter-category" class="field__label">Category</label>
+          <select id="filter-category" class="field__control"><option value="">All</option></select>
         </div>
         <div class="field">
-          <label for="filter-colour">Colour</label>
-          <input id="filter-colour" name="colour" type="text" placeholder="e.g. black">
+          <label for="filter-colour" class="field__label">Colour</label>
+          <input id="filter-colour" class="field__control" type="text" placeholder="black, blue...">
         </div>
         <div class="field">
-          <label for="filter-location">Location</label>
-          <select id="filter-location" name="location"><option value="">All</option></select>
+          <label for="filter-location" class="field__label">Location</label>
+          <select id="filter-location" class="field__control"><option value="">All</option></select>
         </div>
-        <div class="field field-grow">
-          <label for="filter-search">Keyword</label>
-          <input id="filter-search" name="search" type="search" placeholder="wallet, keys, Fossil...">
-        </div>
-        <div class="field">
-          <button type="submit" class="btn btn-primary">Search</button>
-        </div>
+        <button type="submit" class="btn btn--primary">Search</button>
       </form>
 
-      <div id="public-items-grid" class="card-grid" aria-live="polite"></div>
-      <div class="pagination" aria-label="Public listings pagination">
-        <button id="btn-prev-page" type="button" class="btn btn-secondary">Previous</button>
-        <span id="pagination-info" class="muted">Page 1</span>
-        <button id="btn-next-page" type="button" class="btn btn-secondary">Next</button>
+      <div id="public-items-grid" class="cards-grid" aria-live="polite"></div>
+      <div class="pagination">
+        <button id="btn-prev-page" type="button" class="btn btn--secondary">Previous</button>
+        <span id="pagination-info" class="text-sm text-muted">Page 1</span>
+        <button id="btn-next-page" type="button" class="btn btn--secondary">Next</button>
       </div>
     </section>
 
-    <!-- Section: Sign In / Register -->
-    <section id="section-auth" class="panel-section hidden" aria-labelledby="heading-auth">
-      <h2 id="heading-auth">Account Access</h2>
-      <div class="two-col">
-        <form id="login-form" class="card" aria-labelledby="heading-login">
-          <h3 id="heading-login">Sign In</h3>
-          <div class="field">
-            <label for="login-username">Username</label>
-            <input id="login-username" name="username" type="text" required autocomplete="username">
+    <!-- VIEW 3: Auth (Login / Register) -->
+    <section id="view-auth" class="page-view hidden fade-in" aria-labelledby="auth-heading">
+      <div class="auth-wrap card">
+        <h2 id="auth-heading">Campus Account</h2>
+        <div class="tabs" role="tablist" aria-label="Account tabs">
+          <button id="tab-login" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-login">Sign In</button>
+          <button id="tab-register" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-register">Register</button>
+        </div>
+
+        <div id="panel-login" role="tabpanel" aria-labelledby="tab-login">
+          <form id="login-form" novalidate>
+            <div class="field">
+              <label for="login-username" class="field__label">Username</label>
+              <input id="login-username" name="username" class="field__control" type="text" required autocomplete="username">
+            </div>
+            <div class="field">
+              <label for="login-password" class="field__label">Password</label>
+              <div class="input-password-wrap">
+                <input id="login-password" name="password" class="field__control" type="password" required autocomplete="current-password">
+                <button id="toggle-login-pwd" type="button" class="btn btn--secondary" aria-pressed="false">Show</button>
+              </div>
+            </div>
+            <button id="btn-login-submit" type="submit" class="btn btn--primary">Sign In</button>
+          </form>
+
+          <div class="mt-24">
+            <p class="text-sm text-muted">Judge Demo Quick Login (seeds demo if needed):</p>
+            <div class="btn-group">
+              <button type="button" class="btn btn--secondary demo-login-btn" data-demo-user="student_a">Login as Student A</button>
+              <button type="button" class="btn btn--secondary demo-login-btn" data-demo-user="student_b">Login as Student B</button>
+              <button type="button" class="btn btn--secondary demo-login-btn" data-demo-user="admin">Login as Admin</button>
+            </div>
           </div>
-          <div class="field">
-            <label for="login-password">Password</label>
-            <input id="login-password" name="password" type="password" required autocomplete="current-password">
+        </div>
+
+        <div id="panel-register" class="hidden" role="tabpanel" aria-labelledby="tab-register">
+          <form id="register-form" novalidate>
+            <div class="field">
+              <label for="reg-username" class="field__label">Username</label>
+              <input id="reg-username" name="username" class="field__control" type="text" required minlength="3" maxlength="32" aria-describedby="reg-user-help">
+              <span id="reg-user-help" class="field__help">3-32 chars (letters, numbers, _, ., -).</span>
+            </div>
+            <div class="field">
+              <label for="reg-email" class="field__label">Campus Email</label>
+              <input id="reg-email" name="email" class="field__control" type="email" required autocomplete="email">
+            </div>
+            <div class="field">
+              <label for="reg-fullname" class="field__label">Full Name</label>
+              <input id="reg-fullname" name="full_name" class="field__control" type="text" required minlength="2">
+            </div>
+            <div class="field">
+              <label for="reg-password" class="field__label">Password</label>
+              <div class="input-password-wrap">
+                <input id="reg-password" name="password" class="field__control" type="password" required minlength="8" autocomplete="new-password">
+                <button id="toggle-reg-pwd" type="button" class="btn btn--secondary" aria-pressed="false">Show</button>
+              </div>
+              <span class="field__help">Minimum 8 characters.</span>
+            </div>
+            <button id="btn-register-submit" type="submit" class="btn btn--primary">Create Account</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: Report Stepper (Details, Photo, Review, Success) -->
+    <section id="view-report" class="page-view hidden fade-in" aria-labelledby="report-heading">
+      <div class="card">
+        <div class="card__header">
+          <div>
+            <h2 id="report-heading">Report Lost or Found Item</h2>
+            <p class="text-sm text-muted">Draft auto-saves in memory while you complete the 3 steps.</p>
           </div>
-          <button type="submit" class="btn btn-primary">Sign In</button>
-          <p class="hint">Demo accounts: <code>student_a</code>, <code>student_b</code>, <code>admin</code> (see README).</p>
+          <span id="draft-saved-badge" class="badge badge--neutral">Draft ready</span>
+        </div>
+
+        <p id="report-auth-notice" class="banner banner--warn">Please sign in first to submit a report and receive match alerts.</p>
+
+        <div class="stepper" role="tablist" aria-label="Report steps">
+          <button type="button" class="stepper__item is-active" data-step="1" aria-current="step">1. Details</button>
+          <button type="button" class="stepper__item" data-step="2">2. Photo</button>
+          <button type="button" class="stepper__item" data-step="3">3. Review</button>
+        </div>
+
+        <form id="report-form" novalidate>
+          <!-- Step 1 -->
+          <div id="report-step-1" class="report-step">
+            <div class="form-grid">
+              <div class="field">
+                <label for="report-type" class="field__label">Report Type</label>
+                <select id="report-type" name="report_type" class="field__control" required>
+                  <option value="lost">I Lost an Item</option>
+                  <option value="found">I Found an Item</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="report-name" class="field__label">Item Name</label>
+                <input id="report-name" name="name" class="field__control" type="text" required minlength="2" maxlength="120" aria-describedby="report-name-err" placeholder="e.g. Black leather wallet">
+                <span id="report-name-err" class="field__error hidden"></span>
+              </div>
+              <div class="field">
+                <label for="report-category" class="field__label">Category</label>
+                <select id="report-category" name="category" class="field__control" required></select>
+              </div>
+              <div class="field">
+                <label for="report-colour" class="field__label">Primary Colour</label>
+                <input id="report-colour" name="colour" class="field__control" type="text" required minlength="2" maxlength="40" aria-describedby="report-colour-err" placeholder="e.g. black">
+                <span id="report-colour-err" class="field__error hidden"></span>
+              </div>
+              <div class="field">
+                <label for="report-brand" class="field__label">Brand (optional)</label>
+                <input id="report-brand" name="brand" class="field__control" type="text" maxlength="80" placeholder="e.g. Fossil, Boat">
+              </div>
+              <div class="field">
+                <label for="report-location-filter" class="field__label">Search Campus Location</label>
+                <input id="report-location-filter" class="field__control" type="search" placeholder="Type to filter campus spots..." aria-describedby="report-loc-help">
+                <span id="report-loc-help" class="field__help">Filters the location selector below.</span>
+              </div>
+              <div class="field">
+                <label for="report-location" class="field__label">Campus Location</label>
+                <select id="report-location" name="location" class="field__control" required></select>
+              </div>
+              <div class="field">
+                <label for="report-time" class="field__label">Date &amp; Time</label>
+                <input id="report-time" name="event_time" class="field__control" type="datetime-local" required aria-describedby="report-time-err">
+                <span id="report-time-err" class="field__error hidden"></span>
+              </div>
+              <div class="field">
+                <label for="report-contact" class="field__label">Preferred Contact</label>
+                <input id="report-contact" name="contact_preference" class="field__control" type="text" required minlength="3" aria-describedby="report-contact-err" placeholder="e.g. Library Desk or email">
+                <span id="report-contact-err" class="field__error hidden"></span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="report-description" class="field__label">Public Description</label>
+              <textarea id="report-description" name="description" class="field__control" rows="3" required minlength="5" aria-describedby="report-desc-err improve-desc-hints" placeholder="Describe visible features, material, and surroundings."></textarea>
+              <span id="report-desc-err" class="field__error hidden"></span>
+              <div class="btn-group mt-8">
+                <button id="btn-improve-desc" type="button" class="btn btn--secondary">Improve my description</button>
+              </div>
+              <span id="improve-desc-hints" class="field__help" aria-live="polite"></span>
+            </div>
+
+            <div id="private-details-group" class="field hidden">
+              <label for="report-private" class="field__label">Private Identifying Details (Hidden from Public)</label>
+              <textarea id="report-private" name="private_details" class="field__control" rows="2" aria-describedby="private-help" placeholder="e.g. Student ID 2024CS09, blue metro card, guitar sticker inside"></textarea>
+              <span id="private-help" class="field__help">Stored normalised; never shown publicly. Used by VerificationAgent.</span>
+            </div>
+
+            <div class="btn-group">
+              <button id="btn-step1-next" type="button" class="btn btn--primary">Next: Photo</button>
+            </div>
+          </div>
+
+          <!-- Step 2 -->
+          <div id="report-step-2" class="report-step hidden">
+            <div id="photo-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload photo by dragging and dropping or clicking">
+              <p><strong>Drag &amp; drop an item photo here</strong> or click / press Enter</p>
+              <p class="text-sm text-muted">Allowed: JPEG, PNG, WEBP · Max 2 MB · Client-side compression &amp; EXIF strip applied</p>
+              <label for="report-photo" class="sr-only">Upload item photo</label>
+              <input id="report-photo" name="photo" type="file" class="sr-only" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+            </div>
+            <div id="photo-preview-wrap" class="hidden mt-16">
+              <div class="media-box"><img id="photo-preview" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Uploaded item preview"></div>
+              <p id="photo-meta-info" class="text-sm text-muted"></p>
+              <div class="btn-group">
+                <button id="btn-replace-photo" type="button" class="btn btn--secondary">Replace photo</button>
+                <button id="btn-remove-photo" type="button" class="btn btn--danger">Remove photo</button>
+              </div>
+            </div>
+            <div class="btn-group mt-24">
+              <button id="btn-step2-prev" type="button" class="btn btn--secondary">Back</button>
+              <button id="btn-step2-next" type="button" class="btn btn--primary">Next: Review</button>
+            </div>
+          </div>
+
+          <!-- Step 3 -->
+          <div id="report-step-3" class="report-step hidden">
+            <h3>Review Before Submitting</h3>
+            <div id="report-review-summary" class="card mt-16"></div>
+            <div id="report-context-guidance" class="banner banner--info hidden mt-16"></div>
+            <div class="btn-group mt-24">
+              <button id="btn-step3-prev" type="button" class="btn btn--secondary">Back</button>
+              <button id="btn-submit-report" type="submit" class="btn btn--primary">Submit Report &amp; Run Agents</button>
+            </div>
+          </div>
         </form>
 
-        <form id="register-form" class="card" aria-labelledby="heading-register">
-          <h3 id="heading-register">Create Student Account</h3>
-          <div class="field">
-            <label for="reg-username">Username</label>
-            <input id="reg-username" name="username" type="text" required minlength="3" maxlength="32">
+        <!-- Success Screen -->
+        <div id="report-success-screen" class="hidden mt-16">
+          <div class="banner banner--info" id="report-success-msg"></div>
+          <div id="report-success-hints" class="text-sm text-muted"></div>
+          <div class="btn-group mt-16">
+            <button id="btn-goto-dashboard" type="button" class="btn btn--primary">Go to My Dashboard</button>
+            <button id="btn-new-report" type="button" class="btn btn--secondary">Submit Another Report</button>
           </div>
-          <div class="field">
-            <label for="reg-email">Campus Email</label>
-            <input id="reg-email" name="email" type="email" required autocomplete="email">
-          </div>
-          <div class="field">
-            <label for="reg-fullname">Full Name</label>
-            <input id="reg-fullname" name="full_name" type="text" required minlength="2">
-          </div>
-          <div class="field">
-            <label for="reg-password">Password (min 8 chars)</label>
-            <input id="reg-password" name="password" type="password" required minlength="8" autocomplete="new-password">
-          </div>
-          <button type="submit" class="btn btn-primary">Register</button>
-        </form>
+        </div>
       </div>
     </section>
 
-    <!-- Section: Stepper Report Form -->
-    <section id="section-report" class="panel-section hidden" aria-labelledby="heading-report">
-      <h2 id="heading-report">Report a Lost or Found Item</h2>
-      <p id="report-auth-notice" class="banner banner-warn">
-        Please sign in first to submit a report and receive match alerts.
-      </p>
+    <!-- VIEW 5: Dashboard (Sidebar + Cards + Filters + Matches + Verification + Notifications + Activity) -->
+    <section id="view-dashboard" class="page-view hidden fade-in" aria-labelledby="dash-heading">
+      <div class="dashboard-shell">
+        <aside class="sidebar" aria-label="Dashboard sections">
+          <button type="button" class="btn btn--ghost sidebar__btn dash-sub-btn" data-dash="overview">Overview &amp; Matches</button>
+          <button type="button" class="btn btn--ghost sidebar__btn dash-sub-btn" data-dash="reports">My Reports &amp; Timeline</button>
+          <button type="button" class="btn btn--ghost sidebar__btn dash-sub-btn" data-dash="notifications">Notifications</button>
+          <button type="button" class="btn btn--ghost sidebar__btn dash-sub-btn" data-dash="activity">Agent Activity</button>
+        </aside>
 
-      <div class="stepper-bar" role="tablist" aria-label="Report form steps">
-        <button type="button" class="step-pill active" data-step="1" aria-current="step">1. Details</button>
-        <button type="button" class="step-pill" data-step="2">2. Photo</button>
-        <button type="button" class="step-pill" data-step="3">3. Review</button>
-      </div>
+        <div class="dashboard-main">
+          <div class="card__header">
+            <h2 id="dash-heading">My Dashboard</h2>
+            <button id="btn-refresh-dashboard" type="button" class="btn btn--secondary">Refresh</button>
+          </div>
 
-      <form id="report-form" class="card">
-        <!-- Step 1: Details -->
-        <div id="report-step-1" class="report-step">
-          <div class="form-grid">
-            <div class="field">
-              <label for="report-type">Report Type</label>
-              <select id="report-type" name="report_type" required>
-                <option value="lost">I Lost an Item</option>
-                <option value="found">I Found an Item</option>
-              </select>
+          <div id="reminders-banner" class="banner banner--warn hidden" aria-live="polite"></div>
+
+          <!-- 4 Summary Cards -->
+          <div class="stats-grid" aria-label="Personal summary">
+            <div class="stat-card"><span id="dash-stat-lost" class="stat-card__value">0</span><span class="stat-card__label">My Lost</span></div>
+            <div class="stat-card"><span id="dash-stat-found" class="stat-card__value">0</span><span class="stat-card__label">My Found</span></div>
+            <div class="stat-card"><span id="dash-stat-matches" class="stat-card__value">0</span><span class="stat-card__label">Possible Matches</span></div>
+            <div class="stat-card"><span id="dash-stat-recovered" class="stat-card__value">0</span><span class="stat-card__label">Recovered</span></div>
+          </div>
+
+          <!-- Dashboard Overview + Smart Search & Filters -->
+          <div id="dash-panel-overview" class="mt-24">
+            <div class="tabs" role="tablist" aria-label="Filter reports by status">
+              <button type="button" class="tab-btn status-tab" role="tab" aria-selected="true" data-status="">All</button>
+              <button type="button" class="tab-btn status-tab" role="tab" aria-selected="false" data-status="POSSIBLE">Possible</button>
+              <button type="button" class="tab-btn status-tab" role="tab" aria-selected="false" data-status="CLAIMING">Claiming</button>
+              <button type="button" class="tab-btn status-tab" role="tab" aria-selected="false" data-status="CONFIRMED">Confirmed</button>
             </div>
-            <div class="field">
-              <label for="report-name">Item Name</label>
-              <input id="report-name" name="name" type="text" required minlength="2" maxlength="120" placeholder="e.g. Black leather wallet">
+
+            <form id="dash-filter-form" class="filter-bar" aria-label="Search and filter matches">
+              <div class="field">
+                <label for="dash-keyword" class="field__label">Keyword</label>
+                <input id="dash-keyword" class="field__control" type="search" placeholder="Search item, brand...">
+              </div>
+              <div class="field">
+                <label for="dash-category" class="field__label">Category</label>
+                <select id="dash-category" class="field__control"><option value="">All</option></select>
+              </div>
+              <div class="field">
+                <label for="dash-colour" class="field__label">Colour</label>
+                <input id="dash-colour" class="field__control" type="text" placeholder="black...">
+              </div>
+              <div class="field">
+                <label for="dash-location" class="field__label">Location</label>
+                <select id="dash-location" class="field__control"><option value="">All</option></select>
+              </div>
+              <div class="field">
+                <label for="dash-sort" class="field__label">Sort by</label>
+                <select id="dash-sort" class="field__control">
+                  <option value="score" selected>Match score</option>
+                  <option value="date">Newest date</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn--primary">Apply</button>
+            </form>
+
+            <div id="dash-active-chips" class="chip-list" aria-live="polite"></div>
+
+            <div class="card">
+              <h3>Suggested Matches</h3>
+              <div id="matches-list" aria-live="polite"></div>
             </div>
-            <div class="field">
-              <label for="report-category">Category</label>
-              <select id="report-category" name="category" required></select>
+
+            <!-- Single-Question Verification Wizard -->
+            <div id="claim-workspace" class="card mt-16 hidden" aria-live="polite">
+              <h3>Ownership Verification</h3>
+              <div id="claim-workspace-body"></div>
             </div>
-            <div class="field">
-              <label for="report-colour">Primary Colour</label>
-              <input id="report-colour" name="colour" type="text" required minlength="2" maxlength="40" placeholder="e.g. black">
-            </div>
-            <div class="field">
-              <label for="report-brand">Brand (optional)</label>
-              <input id="report-brand" name="brand" type="text" maxlength="80" placeholder="e.g. Fossil">
-            </div>
-            <div class="field">
-              <label for="report-location">Campus Location</label>
-              <select id="report-location" name="location" required></select>
-            </div>
-            <div class="field">
-              <label for="report-time">Date &amp; Time Lost/Found</label>
-              <input id="report-time" name="event_time" type="datetime-local" required>
-            </div>
-            <div class="field">
-              <label for="report-contact">Preferred Contact</label>
-              <input id="report-contact" name="contact_preference" type="text" required minlength="3" placeholder="e.g. Library Desk">
+
+            <div class="card mt-16">
+              <h3>Active Claims &amp; Safe Handover</h3>
+              <div id="my-claims-list"></div>
             </div>
           </div>
 
-          <div class="field">
-            <label for="report-description">Description</label>
-            <textarea id="report-description" name="description" rows="3" required minlength="5" placeholder="Describe visible features, material, and surroundings."></textarea>
-            <div class="btn-row">
-              <button id="btn-improve-desc" type="button" class="btn btn-secondary">Improve my description</button>
-            </div>
-            <p id="improve-desc-hints" class="hint" aria-live="polite"></p>
-          </div>
-
-          <div id="private-details-group" class="field hidden">
-            <label for="report-private">Private Identifying Details (Hidden from Public)</label>
-            <textarea id="report-private" name="private_details" rows="2" placeholder="e.g. Student ID 2024CS09, blue metro card, sticker inside"></textarea>
-            <span class="hint">Used privately by VerificationAgent; never exposed in public endpoints.</span>
-          </div>
-
-          <div class="btn-row">
-            <button id="btn-step1-next" type="button" class="btn btn-primary">Next: Photo</button>
-          </div>
-        </div>
-
-        <!-- Step 2: Drag-and-Drop Photo -->
-        <div id="report-step-2" class="report-step hidden">
-          <div id="photo-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload item photo by clicking or dragging and dropping">
-            <p><strong>Drag &amp; drop a photo here</strong>, or click / press Enter to select (JPEG, PNG, WEBP, max 2 MB)</p>
-            <input id="report-photo" name="photo" type="file" class="hidden" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-            <img id="photo-preview" class="preview-img hidden" alt="Selected item photo preview">
-            <p id="photo-meta-info" class="hint"></p>
-          </div>
-          <div class="btn-row mt-md">
-            <button id="btn-step2-prev" type="button" class="btn btn-secondary">Back</button>
-            <button id="btn-step2-next" type="button" class="btn btn-primary">Next: Review</button>
-          </div>
-        </div>
-
-        <!-- Step 3: Review & Submit -->
-        <div id="report-step-3" class="report-step hidden">
-          <h3>Review Your Report</h3>
-          <div id="report-review-summary" class="card mt-md"></div>
-          <div class="btn-row mt-md">
-            <button id="btn-step3-prev" type="button" class="btn btn-secondary">Back</button>
-            <button type="submit" class="btn btn-primary">Submit Report &amp; Run Agents</button>
-          </div>
-        </div>
-      </form>
-    </section>
-
-    <!-- Section: My Dashboard -->
-    <section id="section-dashboard" class="panel-section hidden" aria-labelledby="heading-dashboard">
-      <div class="section-head">
-        <h2 id="heading-dashboard">My Dashboard &amp; Smart Match Search</h2>
-        <button id="btn-refresh-dashboard" type="button" class="btn btn-secondary">Refresh</button>
-      </div>
-
-      <!-- Dashboard Match Search & Filter -->
-      <form id="dash-filter-form" class="filter-bar" aria-label="Search and filter your matches">
-        <div class="field field-grow">
-          <label for="dash-keyword">Keyword</label>
-          <input id="dash-keyword" type="search" placeholder="Search name, brand, explanation...">
-        </div>
-        <div class="field">
-          <label for="dash-category">Category</label>
-          <select id="dash-category"><option value="">All</option></select>
-        </div>
-        <div class="field">
-          <label for="dash-colour">Colour</label>
-          <input id="dash-colour" type="text" placeholder="e.g. black">
-        </div>
-        <div class="field">
-          <label for="dash-location">Location</label>
-          <select id="dash-location"><option value="">All</option></select>
-        </div>
-        <div class="field">
-          <label for="dash-status">Status</label>
-          <select id="dash-status">
-            <option value="">All</option>
-            <option value="POSSIBLE">Possible</option>
-            <option value="CLAIMING">Claiming</option>
-            <option value="CONFIRMED">Confirmed</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="dash-sort">Sort by</label>
-          <select id="dash-sort">
-            <option value="score" selected>Match score</option>
-            <option value="date">Newest date</option>
-          </select>
-        </div>
-        <div class="field">
-          <button type="submit" class="btn btn-primary">Filter Matches</button>
-        </div>
-      </form>
-
-      <div class="dashboard-stack">
-        <div id="reminders-banner" class="banner banner-warn hidden" aria-live="polite"></div>
-
-        <div class="card">
-          <h3>Suggested Matches</h3>
-          <div id="matches-list" aria-live="polite"></div>
-        </div>
-
-        <div id="claim-workspace" class="card hidden" aria-live="polite">
-          <h3>Ownership Verification</h3>
-          <div id="claim-workspace-body"></div>
-        </div>
-
-        <div class="two-col">
-          <div class="card">
-            <h3>My Reports &amp; Status Timeline</h3>
+          <div id="dash-panel-reports" class="hidden mt-24 card">
+            <h3>My Reports &amp; Lifecycle Timeline</h3>
             <div id="my-items-list"></div>
           </div>
-          <div class="card">
-            <h3>Notification Centre</h3>
-            <div class="btn-row">
-              <label><input id="pref-in-app" type="checkbox" checked> In-app alerts</label>
-              <label><input id="pref-email" type="checkbox" checked> Email alerts</label>
-              <button id="btn-save-prefs" type="button" class="btn btn-secondary">Save Prefs</button>
+
+          <div id="dash-panel-notifications" class="hidden mt-24 card">
+            <h3>Notifications Centre</h3>
+            <div class="btn-group mt-8">
+              <label><input id="pref-in-app" type="checkbox" checked> In-app notifications</label>
+              <label><input id="pref-email" type="checkbox" checked> Email notifications</label>
+              <button id="btn-save-prefs" type="button" class="btn btn--secondary">Save Preferences</button>
             </div>
-            <div id="notifications-list" class="mt-md" aria-live="polite"></div>
+            <div id="notifications-list" class="mt-16" aria-live="polite"></div>
+          </div>
+
+          <div id="dash-panel-activity" class="hidden mt-24 card">
+            <h3>Agent Activity Panel</h3>
+            <p class="text-sm text-muted">Inspect real-time steps logged by all 7 agents.</p>
+            <div id="activity-list" class="mt-16" aria-live="polite"></div>
           </div>
         </div>
-
-        <div class="card">
-          <h3>Active Claims &amp; Safe Handover</h3>
-          <div id="my-claims-list"></div>
-        </div>
       </div>
     </section>
 
-    <!-- Section: Agent Activity -->
-    <section id="section-activity" class="panel-section hidden" aria-labelledby="heading-activity">
-      <div class="section-head">
-        <div>
-          <h2 id="heading-activity">Agent Activity Trail</h2>
-          <p class="muted">Live log of multi-agent collaboration across Image, Description, Location, Matching, Verification, Notification, and Orchestrator agents.</p>
-        </div>
-        <button id="btn-refresh-activity" type="button" class="btn btn-secondary">Refresh Log</button>
-      </div>
-      <div id="activity-list" class="card" aria-live="polite"></div>
-    </section>
-
-    <!-- Section: Admin Review -->
-    <section id="section-admin" class="panel-section hidden" aria-labelledby="heading-admin">
-      <div class="section-head">
-        <h2>Admin Dashboard &amp; Escalation Review</h2>
-        <div class="btn-row">
-          <button id="btn-run-expiry" type="button" class="btn btn-secondary">Run Expiry Check</button>
-          <a href="/api/admin/export-recovered.csv" class="btn btn-secondary">Export Recovered CSV</a>
-          <button id="btn-refresh-admin" type="button" class="btn btn-primary">Refresh</button>
+    <!-- VIEW 6: Admin Dashboard -->
+    <section id="view-admin" class="page-view hidden fade-in" aria-labelledby="admin-heading">
+      <div class="card__header">
+        <h2 id="admin-heading">Admin Operations Dashboard</h2>
+        <div class="btn-group">
+          <button id="btn-run-expiry" type="button" class="btn btn--secondary">Run Expiry Check</button>
+          <a href="/api/admin/export-recovered.csv" class="btn btn--secondary">Export Recovered CSV</a>
+          <button id="btn-refresh-admin" type="button" class="btn btn--primary">Refresh</button>
         </div>
       </div>
 
-      <div id="admin-stats-cards" class="stats-strip"></div>
-      <div class="card mt-md">
-        <h3>Items by Category (SVG Chart)</h3>
+      <div id="admin-stats-cards" class="stats-grid"></div>
+      <div class="card mt-16">
+        <h3>Category Distribution</h3>
         <div id="admin-chart-container"></div>
       </div>
 
-      <h3 class="mt-lg">Escalated Claims Queue</h3>
-      <div id="admin-claims-list" class="card-grid"></div>
+      <div class="card mt-16">
+        <h3>Claim Review Queue</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Claim</th>
+              <th>Status</th>
+              <th>Attempts</th>
+              <th>Notes</th>
+              <th>Decision</th>
+            </tr>
+          </thead>
+          <tbody id="admin-claims-tbody"></tbody>
+        </table>
+      </div>
 
-      <div class="card mt-lg">
-        <h3>Audit Log Filters</h3>
+      <div class="card mt-16">
+        <h3>Multi-Agent Audit Log</h3>
         <form id="admin-audit-filter" class="filter-bar">
           <div class="field">
-            <label for="audit-agent">Agent</label>
-            <input id="audit-agent" type="text" placeholder="e.g. VerificationAgent">
+            <label for="audit-agent" class="field__label">Agent Name</label>
+            <input id="audit-agent" class="field__control" type="text" placeholder="VerificationAgent">
           </div>
           <div class="field">
-            <label for="audit-action">Action</label>
-            <input id="audit-action" type="text" placeholder="e.g. MATCH_SCORED">
+            <label for="audit-action" class="field__label">Action</label>
+            <input id="audit-action" class="field__control" type="text" placeholder="MATCH_SCORED">
           </div>
-          <div class="field">
-            <button type="submit" class="btn btn-secondary">Filter Logs</button>
-          </div>
+          <button type="submit" class="btn btn--secondary">Filter Logs</button>
         </form>
         <div id="admin-audit-list"></div>
       </div>
     </section>
   </main>
 
-  <!-- Detective Bot Side Panel -->
-  <aside id="bot-drawer" class="chat-drawer hidden" aria-label="Detective Bot Assistant" role="dialog" aria-modal="false">
-    <div class="section-head">
-      <h2>Detective Bot</h2>
-      <button id="btn-close-bot" type="button" class="btn btn-ghost">Close</button>
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="bottom-nav__btn is-active nav-link" data-nav="home">
+      <svg class="icon" aria-hidden="true"><use href="#icon-home"></use></svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="bottom-nav__btn nav-link" data-nav="report-lost">
+      <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+      <span>Lost</span>
+    </button>
+    <button type="button" class="bottom-nav__btn nav-link" data-nav="report-found">
+      <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+      <span>Found</span>
+    </button>
+    <button type="button" class="bottom-nav__btn nav-link" data-nav="dashboard">
+      <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+      <span>Matches</span>
+    </button>
+    <button type="button" class="bottom-nav__btn nav-link" data-nav="auth">
+      <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg>
+      <span>Profile</span>
+    </button>
+  </nav>
+
+  <!-- Floating Detective Bot Button & Panel -->
+  <button id="btn-open-bot" type="button" class="btn btn--primary bot-fab" aria-label="Open Detective Bot assistant">
+    <svg class="icon" aria-hidden="true"><use href="#icon-chat"></use></svg>
+    <span>Detective Bot</span>
+  </button>
+
+  <aside id="bot-drawer" class="bot-panel hidden" role="dialog" aria-modal="true" aria-labelledby="bot-title">
+    <div class="card__header">
+      <h2 id="bot-title">Detective Bot</h2>
+      <button id="btn-close-bot" type="button" class="btn btn--ghost" aria-label="Close Detective Bot">Close</button>
     </div>
-    <p class="hint">Describe what you lost in plain English (e.g. "I lost my black Boat earphones near the canteen yesterday evening").</p>
-    <div id="bot-chat-log" class="chat-log" aria-live="polite"></div>
+    <p class="text-sm text-muted">Describe your lost item naturally to auto-fill the form and preview nearby found items.</p>
+    <div class="chip-list">
+      <button type="button" class="chip bot-prompt-chip">I lost my black wallet near the library</button>
+      <button type="button" class="chip bot-prompt-chip">I lost my black Boat earphones near the canteen yesterday evening</button>
+    </div>
+    <div id="bot-chat-log" class="bot-panel__log" aria-live="polite"></div>
+    <p id="bot-typing" class="text-xs text-muted hidden" aria-live="polite">Detective Bot is analyzing...</p>
     <form id="bot-chat-form">
       <div class="field">
-        <label for="bot-input">Your message</label>
-        <input id="bot-input" type="text" required minlength="3" placeholder="Describe lost item, colour, location, time...">
+        <label for="bot-input" class="field__label">Describe what you lost</label>
+        <input id="bot-input" class="field__control" type="text" required minlength="3" placeholder="Item, colour, brand, location, time...">
       </div>
-      <button type="submit" class="btn btn-primary">Analyze &amp; Pre-fill Form</button>
+      <button id="bot-submit-btn" type="submit" class="btn btn--primary">Analyze &amp; Pre-fill</button>
     </form>
   </aside>
 
-  <!-- Match Detail Modal -->
+  <!-- Match Detail Dialog / Bottom Sheet -->
   <div id="match-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="match-modal-title">
     <div class="modal-dialog">
-      <div class="section-head">
+      <div class="card__header">
         <h2 id="match-modal-title">Match Details</h2>
-        <button id="btn-close-modal" type="button" class="btn btn-ghost">Close</button>
+        <button id="btn-close-modal" type="button" class="btn btn--ghost">Close</button>
       </div>
       <div id="match-modal-body"></div>
     </div>
@@ -452,10 +655,10 @@
 
   <footer class="site-footer">
     <div class="container">
-      <p>Lost &amp; Found Detective &middot; Campus Life Vertical &middot; Accessible Multi-Agent Platform</p>
+      <p>Lost &amp; Found Detective &middot; Campus Life Vertical &middot; Offline-First Accessible UI</p>
     </div>
   </footer>
 
-  <script src="/static/app.js" defer></script>
+  <script type="module" src="/static/js/app.js"></script>
 </body>
 </html>
