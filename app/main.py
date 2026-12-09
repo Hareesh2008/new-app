@@ -6,8 +6,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request, Response
+from fastapi.exceptions import HTTPException as FastAPIHTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -82,6 +83,20 @@ def create_app() -> FastAPI:
     def serve_frontend() -> FileResponse:
         """Serve the accessible single-page frontend."""
         return FileResponse(static_dir / "index.html")
+
+    @application.exception_handler(404)
+    async def custom_404_handler(request: Request, exc: FastAPIHTTPException):
+        """Return JSON 404 for API paths and custom styled HTML 404 for browser pages."""
+        if not request.url.path.startswith("/api/"):
+            return FileResponse(static_dir / "404.html", status_code=404)
+        return JSONResponse({"detail": exc.detail}, status_code=404)
+
+    @application.exception_handler(500)
+    async def custom_500_handler(request: Request, _exc: Exception):
+        """Return JSON 500 for API paths and custom error page for browser routes."""
+        if not request.url.path.startswith("/api/"):
+            return FileResponse(static_dir / "error.html", status_code=500)
+        return JSONResponse({"detail": "Internal server error."}, status_code=500)
 
     @application.get("/health", tags=["system"])
     def health_check() -> dict[str, str]:

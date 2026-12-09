@@ -32,6 +32,16 @@ def test_root_and_static_assets_served(client: TestClient) -> None:
     assert "library" in meta.json()["locations"]
     assert "wallet" in meta.json()["categories"]
 
+    not_found_html = client.get("/nonexistent-page")
+    assert not_found_html.status_code == 404
+    assert "Page Not Found" in not_found_html.text
+
+    not_found_api = client.get("/api/nonexistent-endpoint")
+    assert not_found_api.status_code == 404
+    assert "detail" in not_found_api.json()
+
+    assert Path("docs/accessibility-checklist.md").is_file()
+
 
 def test_no_unwanted_innerhtml_in_static_js() -> None:
     """Static JS avoids innerHTML to eliminate DOM XSS vectors."""
