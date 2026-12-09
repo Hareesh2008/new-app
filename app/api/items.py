@@ -27,7 +27,7 @@ from app.agents.verification_agent import VerificationAgent
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rate_limit import ai_rate_limiter
-from app.core.security import get_current_user
+from app.core.security import get_current_user, get_optional_user
 from app.models.abuse_report import AbuseReport
 from app.models.item import ItemReport
 from app.models.user import User
@@ -382,23 +382,25 @@ def get_item_detail(
 @router.get("/{item_id}/image")
 def get_item_image(
     item_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ) -> FileResponse:
-    """Serve an uploaded item image from outside the static directory."""
+    """Serve uploaded photos: found items publicly for gallery, lost items to owner/admin."""
     item = db.scalar(select(ItemReport).where(ItemReport.id == item_id))
     if item is None or not item.image_filename:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found.")
 
-    if (
-        item.report_type == "lost"
-        and item.reporter_id != current_user.id
-        and current_user.role != "admin"
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorised to view this item image.",
-        )
+    if item.report_type == "lost":
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required to view lost item photo.",
+            )
+        if item.reporter_id != current_user.id and current_user.role != "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not authorised to view this item image.",
+            )
 
     path = resolve_stored_image_path(item.image_filename)
     return FileResponse(

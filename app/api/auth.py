@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from app.core.security import (
     create_access_token,
     get_current_user,
     hash_password,
+    sanitize_redirect_target,
     set_auth_cookie,
     verify_password,
 )
@@ -31,6 +32,7 @@ def _client_ip(request: Request) -> str:
 def register_user(
     payload: UserRegister,
     response: Response,
+    next_url: str | None = Query(default=None, alias="next"),
     db: Session = Depends(get_db),
 ) -> AuthTokenResponse:
     """Register a new student account and issue a session cookie + JWT."""
@@ -57,7 +59,11 @@ def register_user(
 
     token = create_access_token(user_id=user.id, username=user.username, role=user.role)
     set_auth_cookie(response, token)
-    return AuthTokenResponse(access_token=token, user=UserOut.model_validate(user))
+    return AuthTokenResponse(
+        access_token=token,
+        redirect_to=sanitize_redirect_target(next_url),
+        user=UserOut.model_validate(user),
+    )
 
 
 @router.post("/login", response_model=AuthTokenResponse)
@@ -65,6 +71,7 @@ def login_user(
     payload: UserLogin,
     request: Request,
     response: Response,
+    next_url: str | None = Query(default=None, alias="next"),
     db: Session = Depends(get_db),
 ) -> AuthTokenResponse:
     """Authenticate an existing user with rate limiting."""
@@ -89,7 +96,12 @@ def login_user(
 
     token = create_access_token(user_id=user.id, username=user.username, role=user.role)
     set_auth_cookie(response, token)
-    return AuthTokenResponse(access_token=token, user=UserOut.model_validate(user))
+    default_target = "/admin" if user.role == "admin" else "/dashboard"
+    return AuthTokenResponse(
+        access_token=token,
+        redirect_to=sanitize_redirect_target(next_url, default=default_target),
+        user=UserOut.model_validate(user),
+    )
 
 
 @router.post("/logout")

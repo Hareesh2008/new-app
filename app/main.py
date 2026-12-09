@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -24,8 +25,10 @@ from app.api.notifications import router as notifications_router
 from app.core.config import CAMPUS_LOCATIONS, ITEM_CATEGORIES, get_settings
 from app.core.database import get_db, init_db
 from app.core.logging import logger
+from app.core.security import get_optional_user, sanitize_redirect_target
 from app.models.item import ItemReport
 from app.models.match import Match
+from app.models.user import User
 
 
 @asynccontextmanager
@@ -93,9 +96,85 @@ def create_app() -> FastAPI:
     application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
     @application.get("/", include_in_schema=False)
-    def serve_frontend() -> FileResponse:
-        """Serve the accessible single-page frontend."""
+    @application.get("/about", include_in_schema=False)
+    @application.get("/how-it-works", include_in_schema=False)
+    @application.get("/login", include_in_schema=False)
+    @application.get("/register", include_in_schema=False)
+    @application.get("/gallery", include_in_schema=False)
+    def serve_public_pages() -> FileResponse:
+        """Serve public pages (landing, how-it-works, login, register, found gallery)."""
         return FileResponse(static_dir / "index.html")
+
+    def _serve_protected_page(
+        target_path: str,
+        prompt_msg: str,
+        current_user: User | None,
+        admin_only: bool = False,
+    ) -> Response:
+        if current_user is None:
+            safe_next = sanitize_redirect_target(target_path)
+            return RedirectResponse(
+                url=f"/login?next={quote(safe_next)}&msg={quote(prompt_msg)}",
+                status_code=status.HTTP_303_SEE_OTHER,
+            )
+        if admin_only and current_user.role != "admin":
+            return JSONResponse(
+                {"detail": "Administrator privileges required."},
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        return FileResponse(static_dir / "index.html")
+
+    @application.get("/dashboard", include_in_schema=False)
+    def serve_dashboard_page(
+        current_user: User | None = Depends(get_optional_user),
+    ) -> Response:
+        """Serve user dashboard or redirect unauthenticated users to /login."""
+        return _serve_protected_page(
+            "/dashboard", "Please log in to view your dashboard", current_user
+        )
+
+    @application.get("/report/lost", include_in_schema=False)
+    def serve_report_lost_page(
+        current_user: User | None = Depends(get_optional_user),
+    ) -> Response:
+        """Serve lost report page or redirect unauthenticated users to /login."""
+        return _serve_protected_page(
+            "/report/lost", "Please log in to report an item", current_user
+        )
+
+    @application.get("/report/found", include_in_schema=False)
+    def serve_report_found_page(
+        current_user: User | None = Depends(get_optional_user),
+    ) -> Response:
+        """Serve found report page or redirect unauthenticated users to /login."""
+        return _serve_protected_page(
+            "/report/found", "Please log in to report an item", current_user
+        )
+
+    @application.get("/matches", include_in_schema=False)
+    def serve_matches_page(
+        current_user: User | None = Depends(get_optional_user),
+    ) -> Response:
+        """Serve matches page or redirect unauthenticated users to /login."""
+        return _serve_protected_page("/matches", "Please log in to view matches", current_user)
+
+    @application.get("/notifications", include_in_schema=False)
+    def serve_notifications_page(
+        current_user: User | None = Depends(get_optional_user),
+    ) -> Response:
+        """Serve notifications page or redirect unauthenticated users to /login."""
+        return _serve_protected_page(
+            "/notifications", "Please log in to view notifications", current_user
+        )
+
+    @application.get("/admin", include_in_schema=False)
+    def serve_admin_page(
+        current_user: User | None = Depends(get_optional_user),
+    ) -> Response:
+        """Serve admin page (admin-only) or redirect unauthenticated users to /login."""
+        return _serve_protected_page(
+            "/admin", "Please log in as an administrator", current_user, admin_only=True
+        )
 
     @application.exception_handler(404)
     async def custom_404_handler(request: Request, exc: FastAPIHTTPException):

@@ -60,4 +60,5 @@ class AuthTokenResponse(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+    redirect_to: str = "/dashboard"
     user: UserOut

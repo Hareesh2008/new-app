@@ -62,12 +62,12 @@
 
       <nav class="topbar__actions" aria-label="Primary navigation">
         <button type="button" class="btn btn--ghost nav-link" data-nav="home" aria-current="page">Home</button>
+        <button type="button" class="btn btn--ghost nav-link" data-nav="browse">Found Gallery</button>
         <button type="button" class="btn btn--secondary nav-link" data-nav="report-lost">Report Lost</button>
         <button type="button" class="btn btn--primary nav-link" data-nav="report-found">Report Found</button>
-        <button type="button" class="btn btn--ghost nav-link" data-nav="browse">Search</button>
-        <button type="button" class="btn btn--ghost nav-link" data-nav="dashboard" aria-label="Dashboard and notifications">
+        <button type="button" id="nav-dashboard-btn" class="btn btn--ghost nav-link hidden" data-nav="dashboard" aria-label="Dashboard and notifications">
           <svg class="icon" aria-hidden="true"><use href="#icon-bell"></use></svg>
-          <span>Matches</span>
+          <span>Dashboard</span>
           <span id="nav-unread-badge" class="badge badge--warning hidden">0</span>
         </button>
         <button type="button" id="nav-admin-btn" class="btn btn--ghost nav-link hidden" data-nav="admin">Admin</button>
@@ -77,11 +77,13 @@
           <span id="theme-label">Dark</span>
         </button>
         <button id="btn-load-demo" type="button" class="btn btn--secondary">Demo Data</button>
-        <button id="nav-auth-btn" type="button" class="btn btn--secondary nav-link" data-nav="auth">
-          <span id="user-avatar" class="avatar hidden" aria-hidden="true">U</span>
-          <span id="user-status-text">Sign in</span>
-        </button>
-        <button id="btn-logout" type="button" class="btn btn--ghost hidden">Sign out</button>
+        <button id="nav-login-btn" type="button" class="btn btn--secondary nav-link" data-nav="login">Login</button>
+        <button id="nav-register-btn" type="button" class="btn btn--primary nav-link" data-nav="register">Register</button>
+        <span id="nav-user-pill" class="badge badge--info hidden">
+          <span id="user-avatar" class="avatar" aria-hidden="true">U</span>
+          <span id="user-status-text">Account</span>
+        </span>
+        <button id="btn-logout" type="button" class="btn btn--ghost hidden">Logout</button>
       </nav>
 
       <div class="topbar__mobile-actions">
@@ -96,13 +98,15 @@
 
     <div id="mobile-drawer" class="mobile-drawer hidden">
       <button type="button" class="btn btn--ghost nav-link" data-nav="home">Home</button>
+      <button type="button" class="btn btn--ghost nav-link" data-nav="browse">Found Gallery</button>
       <button type="button" class="btn btn--secondary nav-link" data-nav="report-lost">Report Lost</button>
       <button type="button" class="btn btn--primary nav-link" data-nav="report-found">Report Found</button>
-      <button type="button" class="btn btn--ghost nav-link" data-nav="browse">Search Found Items</button>
-      <button type="button" class="btn btn--ghost nav-link" data-nav="dashboard">My Dashboard</button>
+      <button type="button" id="mobile-dashboard-btn" class="btn btn--ghost nav-link hidden" data-nav="dashboard">Dashboard</button>
       <button type="button" id="mobile-admin-btn" class="btn btn--ghost nav-link hidden" data-nav="admin">Admin Dashboard</button>
       <button type="button" id="mobile-demo-btn" class="btn btn--secondary">Load Demo Scenario</button>
-      <button type="button" id="mobile-auth-btn" class="btn btn--secondary nav-link" data-nav="auth">Sign In / Profile</button>
+      <button type="button" id="mobile-login-btn" class="btn btn--secondary nav-link" data-nav="login">Login</button>
+      <button type="button" id="mobile-register-btn" class="btn btn--primary nav-link" data-nav="register">Register</button>
+      <button type="button" id="mobile-logout-btn" class="btn btn--ghost hidden">Logout</button>
     </div>
   </header>
 
@@ -177,6 +181,17 @@
         </div>
       </section>
 
+      <section class="mt-24" aria-labelledby="landing-gallery-heading">
+        <div class="card__header">
+          <div>
+            <h2 id="landing-gallery-heading">Recently Found on Campus</h2>
+            <p class="text-sm text-muted">Public preview shows only photo, category, general area, and date.</p>
+          </div>
+          <button type="button" class="btn btn--secondary nav-link" data-nav="browse">Full Found Gallery</button>
+        </div>
+        <div id="home-found-preview" class="cards-grid" aria-live="polite"></div>
+      </section>
+
       <div class="trust-strip" aria-label="Security and privacy guarantees">
         <div class="btn-group">
           <svg class="icon icon--lg" aria-hidden="true"><use href="#icon-shield"></use></svg>
@@ -237,6 +252,7 @@
     <section id="view-auth" class="page-view hidden fade-in" aria-labelledby="auth-heading">
       <div class="auth-wrap card">
         <h2 id="auth-heading">Campus Account</h2>
+        <p id="auth-redirect-banner" class="banner banner--info hidden" role="status" aria-live="polite"></p>
         <div class="tabs" role="tablist" aria-label="Account tabs">
           <button id="tab-login" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-login">Sign In</button>
           <button id="tab-register" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-register">Register</button>
