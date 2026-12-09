@@ -74,9 +74,7 @@ def list_all_audit_logs(
     db: Session = Depends(get_db),
 ) -> list[AuditLogOut]:
     """Return full system multi-agent audit trail for administrators with optional filters."""
-    stmt = select(AgentAuditLog).order_by(
-        AgentAuditLog.created_at.desc(), AgentAuditLog.id.desc()
-    )
+    stmt = select(AgentAuditLog).order_by(AgentAuditLog.created_at.desc(), AgentAuditLog.id.desc())
     if agent_name:
         stmt = stmt.where(AgentAuditLog.agent_name == agent_name.strip())
     if action:

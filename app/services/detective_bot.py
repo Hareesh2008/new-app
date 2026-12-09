@@ -235,9 +235,9 @@ class DetectiveBotService:
                 "brand": it.brand,
                 "location": it.location,
                 "event_time": it.event_time,
-                "image_features": json.loads(it.image_features_json)
-                if it.image_features_json
-                else None,
+                "image_features": (
+                    json.loads(it.image_features_json) if it.image_features_json else None
+                ),
             }
             for it in found_items
         ]

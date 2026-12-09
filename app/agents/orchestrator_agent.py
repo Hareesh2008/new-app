@@ -519,9 +519,8 @@ class OrchestratorAgent(BaseAgent):
             if claim.status != "VERIFIED":
                 raise InvalidStateTransitionError("Only verified claims can move to HANDOVER.")
             claim.status = "HANDOVER"
-            chosen_pickup = (
-                pickup_point.strip()
-                or DEFAULT_PICKUP_POINTS.get(found_item.location, "Campus Security Desk")
+            chosen_pickup = pickup_point.strip() or DEFAULT_PICKUP_POINTS.get(
+                found_item.location, "Campus Security Desk"
             )
             claim.pickup_point = chosen_pickup
             claim.handover_slot = handover_slot.strip() or "Campus Desk Hours (10:00-17:00)"

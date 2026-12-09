@@ -67,7 +67,7 @@ def create_app() -> FastAPI:
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "img-src 'self' data:; "
+            "img-src 'self' data: blob:; "
             "style-src 'self'; "
             "script-src 'self'; "
             "object-src 'none'; "

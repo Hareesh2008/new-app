@@ -166,6 +166,7 @@ class Settings(BaseSettings):
         if not self.secret_key.strip():
             self.secret_key = secrets.token_urlsafe(32)
         return self
+
     access_token_expire_minutes: int = Field(default=60, ge=5, le=1440)
     cookie_secure: bool = False
     cookie_name: str = "lfd_session"
