@@ -3,11 +3,15 @@
 import { apiFetch, withLoading } from "/static/js/api.js";
 import { initDetectiveBot } from "/static/js/bot.js";
 import {
+  animateCounter,
   clearNode,
   createScoreRing,
   createStatusTimeline,
   debounce,
   el,
+  evaluatePasswordStrength,
+  formatAgentStage,
+  prefersReducedMotion,
   renderEmptyState,
   showError,
   showSkeletons,
@@ -50,29 +54,31 @@ function isSafeInternalPath(path) {
 }
 
 function pathToNavKey(path) {
-  if (!path || path === "/" || path === "/about" || path === "/how-it-works") return "home";
-  if (path === "/gallery") return "browse";
+  if (!path || path === "/") return state.user ? (state.user.role === "admin" ? "admin" : "dashboard") : "login";
   if (path === "/login") return "login";
   if (path === "/register") return "register";
+  if (path === "/gallery") return "browse";
   if (path === "/report/lost") return "report-lost";
   if (path === "/report/found") return "report-found";
-  if (path === "/dashboard" || path === "/matches" || path === "/notifications") return "dashboard";
+  if (path === "/dashboard" || path === "/matches" || path === "/notifications" || path === "/about" || path === "/how-it-works") {
+    return "dashboard";
+  }
   if (path === "/admin") return "admin";
-  return "home";
+  return state.user ? "dashboard" : "login";
 }
 
 function navKeyToPath(key) {
   const map = {
-    home: "/",
-    browse: "/gallery",
     login: "/login",
     register: "/register",
+    auth: "/login",
+    browse: "/gallery",
     "report-lost": "/report/lost",
     "report-found": "/report/found",
     dashboard: "/dashboard",
     admin: "/admin",
   };
-  return map[key] || "/";
+  return map[key] || "/login";
 }
 
 /* Theme Management */
@@ -108,14 +114,44 @@ function toggleTheme() {
   applyTheme(next);
 }
 
+/* Auth UI Helpers */
+function setAuthHeading(isReg) {
+  const h = document.getElementById("auth-heading");
+  const sub = document.getElementById("auth-subtitle");
+  if (h) h.textContent = isReg ? "Create your campus account" : "Welcome back";
+  if (sub) {
+    sub.textContent = isReg
+      ? "Register with your college email to report items and access AI matching."
+      : "Sign in to access your Lost & Found Detective workspace.";
+  }
+}
+
+function setFieldError(inputId, errId, msg) {
+  const inp = document.getElementById(inputId);
+  const err = document.getElementById(errId);
+  if (inp) inp.setAttribute("aria-invalid", msg ? "true" : "false");
+  if (err) {
+    err.textContent = msg || "";
+    err.classList.toggle("hidden", !msg);
+  }
+}
+
+function showInlineBanner(id, message) {
+  const node = document.getElementById(id);
+  if (!node) return;
+  if (message) {
+    node.textContent = message;
+    node.classList.remove("hidden");
+  } else {
+    node.textContent = "";
+    node.classList.add("hidden");
+  }
+}
+
 /* Navigation */
 function redirectToLogin(intendedPath, message) {
   state.pendingNext = isSafeInternalPath(intendedPath) ? intendedPath : "/dashboard";
-  const banner = document.getElementById("auth-redirect-banner");
-  if (banner) {
-    banner.textContent = message;
-    banner.classList.remove("hidden");
-  }
+  showInlineBanner("auth-redirect-banner", message);
   const qs = `?next=${encodeURIComponent(state.pendingNext)}&msg=${encodeURIComponent(message)}`;
   window.history.pushState({}, "", `/login${qs}`);
   navigate("login", { skipPush: true, keepBanner: true });
@@ -126,21 +162,34 @@ function navigate(target, options = {}) {
   drawer.classList.add("hidden");
   document.getElementById("btn-hamburger").setAttribute("aria-expanded", "false");
 
-  const protectedTargets = {
-    "report-lost": ["/report/lost", "Please log in to report an item"],
-    "report-found": ["/report/found", "Please log in to report an item"],
-    dashboard: ["/dashboard", "Please log in to view your dashboard"],
-    admin: ["/admin", "Please log in as an administrator"],
-  };
+  const isAuthTarget = target === "login" || target === "register" || target === "auth";
 
-  if (protectedTargets[target] && !state.user) {
-    const [intendedPath, promptMsg] = protectedTargets[target];
+  // Logged-out users are strictly gated to Login / Register
+  if (!state.user && !isAuthTarget) {
+    const promptMap = {
+      "report-lost": ["/report/lost", "Please log in to report a lost item"],
+      "report-found": ["/report/found", "Please log in to report a found item"],
+      browse: ["/gallery", "Please log in to browse campus items"],
+      dashboard: ["/dashboard", "Please log in to view your dashboard"],
+      admin: ["/admin", "Please log in as an administrator"],
+    };
+    const [intendedPath, promptMsg] = promptMap[target] || [
+      "/dashboard",
+      "Please sign in to continue",
+    ];
     redirectToLogin(intendedPath, promptMsg);
     return;
   }
 
+  // Logged-in users opening /login or /register go straight to Dashboard / Admin
+  if (state.user && isAuthTarget) {
+    const authedDefault = state.user.role === "admin" ? "admin" : "dashboard";
+    navigate(authedDefault, { skipPush: options.skipPush });
+    return;
+  }
+
   let viewKey = target;
-  if (target === "login" || target === "register" || target === "auth") {
+  if (isAuthTarget) {
     viewKey = "auth";
     const tabLogin = document.getElementById("tab-login");
     const tabReg = document.getElementById("tab-register");
@@ -149,8 +198,9 @@ function navigate(target, options = {}) {
     tabReg.setAttribute("aria-selected", isReg ? "true" : "false");
     document.getElementById("panel-login").classList.toggle("hidden", isReg);
     document.getElementById("panel-register").classList.toggle("hidden", !isReg);
+    setAuthHeading(isReg);
     if (!options.keepBanner) {
-      document.getElementById("auth-redirect-banner").classList.add("hidden");
+      showInlineBanner("auth-redirect-banner", "");
     }
   } else if (target === "report-lost" || target === "report-found") {
     viewKey = "report";
@@ -182,16 +232,14 @@ function navigate(target, options = {}) {
     }
   });
 
-  if (viewKey === "home") {
-    loadHomeFoundPreview();
-  } else if (viewKey === "browse") {
+  if (viewKey === "browse") {
     loadPublicItems();
   } else if (viewKey === "dashboard") {
     loadDashboard();
   } else if (viewKey === "admin") {
     if (state.user.role !== "admin") {
       showError("Administrator access required.");
-      navigate("home");
+      navigate("dashboard");
       return;
     }
     loadAdminDashboard();
@@ -226,8 +274,8 @@ function populateSelect(id, values, allLabel = null) {
   });
 }
 
-async function loadMetaAndStats() {
-  const [meta, stats] = await Promise.all([apiFetch("/api/meta"), apiFetch("/api/stats/public")]);
+async function loadMeta() {
+  const meta = await apiFetch("/api/meta");
   state.locations = meta.locations || [];
   state.categories = meta.categories || [];
 
@@ -241,11 +289,6 @@ async function loadMetaAndStats() {
   populateSelect("dash-location", state.locations, "All");
   populateSelect("report-category", state.categories);
   populateSelect("report-location", state.locations);
-
-  document.getElementById("stat-lost").textContent = stats.lost;
-  document.getElementById("stat-found").textContent = stats.found;
-  document.getElementById("stat-matched").textContent = stats.matched;
-  document.getElementById("stat-recovered").textContent = stats.recovered;
 }
 
 function updateUserUI() {
@@ -255,46 +298,59 @@ function updateUserUI() {
   const loginBtn = document.getElementById("nav-login-btn");
   const regBtn = document.getElementById("nav-register-btn");
   const dashBtn = document.getElementById("nav-dashboard-btn");
+  const browseBtn = document.getElementById("nav-browse-btn");
+  const lostBtn = document.getElementById("nav-lost-btn");
+  const foundBtn = document.getElementById("nav-found-btn");
+  const demoBtn = document.getElementById("btn-load-demo");
   const logoutBtn = document.getElementById("btn-logout");
   const adminBtn = document.getElementById("nav-admin-btn");
+
   const mobileAdmin = document.getElementById("mobile-admin-btn");
   const mobileDash = document.getElementById("mobile-dashboard-btn");
+  const mobileBrowse = document.getElementById("mobile-browse-btn");
+  const mobileLost = document.getElementById("mobile-lost-btn");
+  const mobileFound = document.getElementById("mobile-found-btn");
+  const mobileDemo = document.getElementById("mobile-demo-btn");
   const mobileLogin = document.getElementById("mobile-login-btn");
   const mobileReg = document.getElementById("mobile-register-btn");
   const mobileLogout = document.getElementById("mobile-logout-btn");
-  const authNotice = document.getElementById("report-auth-notice");
+  const bottomNav = document.getElementById("mobile-bottom-nav");
+  const botFab = document.getElementById("btn-open-bot");
+
+  const isAuthed = Boolean(state.user);
+
+  [dashBtn, browseBtn, lostBtn, foundBtn, demoBtn, userPill, logoutBtn].forEach((node) => {
+    if (node) node.classList.toggle("hidden", !isAuthed);
+  });
+  [mobileDash, mobileBrowse, mobileLost, mobileFound, mobileDemo, mobileLogout].forEach((node) => {
+    if (node) node.classList.toggle("hidden", !isAuthed);
+  });
+  [loginBtn, regBtn, mobileLogin, mobileReg].forEach((node) => {
+    if (node) node.classList.toggle("hidden", isAuthed);
+  });
+  if (bottomNav) bottomNav.classList.toggle("hidden", !isAuthed);
+  if (botFab) botFab.classList.toggle("hidden", !isAuthed);
 
   if (state.user) {
+    const displayName = state.user.full_name || state.user.username;
     statusEl.textContent = state.user.username;
-    avatarEl.textContent = state.user.username.slice(0, 1).toUpperCase();
-    userPill.classList.remove("hidden");
-    dashBtn.classList.remove("hidden");
-    logoutBtn.classList.remove("hidden");
-    loginBtn.classList.add("hidden");
-    regBtn.classList.add("hidden");
-    mobileDash.classList.remove("hidden");
-    mobileLogout.classList.remove("hidden");
-    mobileLogin.classList.add("hidden");
-    mobileReg.classList.add("hidden");
-    authNotice.classList.add("hidden");
+    avatarEl.textContent = displayName.slice(0, 1).toUpperCase();
     const isAdmin = state.user.role === "admin";
     adminBtn.classList.toggle("hidden", !isAdmin);
     mobileAdmin.classList.toggle("hidden", !isAdmin);
+
+    const welcomeTitle = document.getElementById("dash-welcome-title");
+    const rolePill = document.getElementById("dash-role-pill");
+    if (welcomeTitle) welcomeTitle.textContent = `Welcome back, ${displayName}`;
+    if (rolePill) {
+      rolePill.textContent = isAdmin ? "Administrator Workspace" : "Student Workspace";
+    }
     refreshUnreadCount();
   } else {
-    userPill.classList.add("hidden");
-    dashBtn.classList.add("hidden");
-    logoutBtn.classList.add("hidden");
-    loginBtn.classList.remove("hidden");
-    regBtn.classList.remove("hidden");
-    mobileDash.classList.add("hidden");
-    mobileLogout.classList.add("hidden");
-    mobileLogin.classList.remove("hidden");
-    mobileReg.classList.remove("hidden");
-    authNotice.classList.remove("hidden");
     adminBtn.classList.add("hidden");
     mobileAdmin.classList.add("hidden");
     document.getElementById("nav-unread-badge").classList.add("hidden");
+    document.getElementById("bot-drawer").classList.add("hidden");
   }
 }
 
@@ -320,7 +376,7 @@ async function refreshSession() {
 }
 
 function renderFoundItemCard(item) {
-  const card = el("article", "card");
+  const card = el("article", "card card--interactive");
   if (item.has_image && (item.report_type === "found" || state.user)) {
     const box = el("div", "media-box");
     const img = document.createElement("img");
@@ -346,28 +402,9 @@ function renderFoundItemCard(item) {
   return card;
 }
 
-async function loadHomeFoundPreview() {
-  const grid = document.getElementById("home-found-preview");
-  if (!grid) return;
-  try {
-    const data = await apiFetch("/api/items/public?report_type=found&page=1&page_size=6");
-    if (!data.items.length) {
-      renderEmptyState(
-        grid,
-        "No found items listed yet",
-        "Click Demo Data above to preview sample campus reports."
-      );
-      return;
-    }
-    clearNode(grid);
-    data.items.forEach((item) => grid.appendChild(renderFoundItemCard(item)));
-  } catch {
-    // non-fatal on landing preview
-  }
-}
-
-/* Public Browse */
+/* Authenticated Directory Browse */
 async function loadPublicItems() {
+  if (!state.user) return;
   const grid = document.getElementById("public-items-grid");
   showSkeletons(grid, 3);
 
@@ -420,9 +457,15 @@ function setReportStep(stepNum) {
   [1, 2, 3].forEach((n) => {
     document.getElementById(`report-step-${n}`).classList.toggle("hidden", n !== stepNum);
   });
+  const fill = document.getElementById("report-progress-fill");
+  if (fill) {
+    fill.style.width = `${Math.round((stepNum / 3) * 100)}%`;
+  }
   document.querySelectorAll(".stepper__item").forEach((btn) => {
-    const active = Number(btn.dataset.step) === stepNum;
+    const n = Number(btn.dataset.step);
+    const active = n === stepNum;
     btn.classList.toggle("is-active", active);
+    btn.classList.toggle("is-complete", n < stepNum);
     if (active) {
       btn.setAttribute("aria-current", "step");
     } else {
@@ -445,11 +488,7 @@ function validateStep1() {
   ];
   let valid = true;
   checks.forEach(([inputId, errId, ok, msg]) => {
-    const inp = document.getElementById(inputId);
-    const err = document.getElementById(errId);
-    inp.setAttribute("aria-invalid", ok ? "false" : "true");
-    err.classList.toggle("hidden", ok);
-    err.textContent = ok ? "" : msg;
+    setFieldError(inputId, errId, ok ? "" : msg);
     if (!ok) valid = false;
   });
   return valid;
@@ -614,7 +653,8 @@ async function openMatchModal(matchId) {
     body.appendChild(photos);
 
     const factors = el("div", "mt-16");
-    factors.appendChild(el("h3", "", "Per-Factor Breakdown"));
+    factors.appendChild(el("h3", "", "Per-Factor Similarity Breakdown"));
+    const pendingBars = [];
     (m.reasons || []).forEach((r) => {
       const pct = Math.round(r.score * 100);
       const row = el("div", "factor-bar");
@@ -624,16 +664,27 @@ async function openMatchModal(matchId) {
       row.appendChild(head);
       const track = el("div", "factor-bar__track");
       const fill = el("div", "factor-bar__fill");
-      fill.style.width = `${pct}%`;
+      fill.style.width = prefersReducedMotion() ? `${pct}%` : "0%";
+      pendingBars.push([fill, `${pct}%`]);
       track.appendChild(fill);
       row.appendChild(track);
-      row.appendChild(el("p", "text-xs text-muted", r.reason));
+      row.appendChild(el("p", "text-xs text-muted mt-4", r.reason));
       factors.appendChild(row);
     });
     body.appendChild(factors);
 
+    if (!prefersReducedMotion()) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          pendingBars.forEach(([fill, target]) => {
+            fill.style.width = target;
+          });
+        });
+      });
+    }
+
     const actions = el("div", "btn-group mt-16");
-    const claimBtn = el("button", "btn btn--primary", "This is mine");
+    const claimBtn = el("button", "btn btn--primary", "This is mine — Verify Ownership");
     claimBtn.type = "button";
     claimBtn.addEventListener("click", async () => {
       closeMatchModal();
@@ -673,6 +724,12 @@ async function startVerificationWizard(matchId) {
 
     function renderQuestionStep() {
       clearNode(body);
+      const progress = el("div", "progress-track");
+      const fill = el("div", "progress-track__fill");
+      fill.style.width = `${Math.round(((qIndex + 1) / Math.max(1, questions.length)) * 100)}%`;
+      progress.appendChild(fill);
+      body.appendChild(progress);
+
       const header = el("div", "card__header");
       header.appendChild(
         el("span", "badge badge--info", `Question ${qIndex + 1} of ${questions.length}`)
@@ -740,7 +797,7 @@ async function startVerificationWizard(matchId) {
             clearNode(body);
             const outcomeClass =
               res.outcome === "verified"
-                ? "banner banner--info"
+                ? "banner banner--success success-pop"
                 : res.outcome === "needs_admin_review"
                 ? "banner banner--warn"
                 : "banner banner--error";
@@ -757,7 +814,7 @@ async function startVerificationWizard(matchId) {
 
     if (questions.length) {
       renderQuestionStep();
-      workspace.scrollIntoView({ behavior: "smooth" });
+      workspace.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
     }
   } catch (err) {
     showError(err.message);
@@ -779,6 +836,24 @@ function renderDashChips() {
     if (val) {
       chipsBox.appendChild(el("span", "chip", `${label}: ${val}`));
     }
+  });
+}
+
+function renderAuditList(container, logs, limit = null) {
+  const subset = limit ? logs.slice(0, limit) : logs;
+  if (!subset.length) {
+    renderEmptyState(container, "No agent events yet", "Submit a report to see multi-agent logs.");
+    return;
+  }
+  clearNode(container);
+  subset.forEach((entry) => {
+    const row = el("div", "list-row");
+    row.appendChild(el("span", "badge badge--info", entry.agent_name));
+    row.appendChild(el("strong", "", ` ${formatAgentStage(entry)}`));
+    const ts = entry.created_at ? new Date(entry.created_at).toLocaleString() : "";
+    if (ts) row.appendChild(el("span", "text-xs text-muted", ` · ${ts}`));
+    row.appendChild(el("p", "text-sm text-muted mt-8", entry.details));
+    container.appendChild(row);
   });
 }
 
@@ -812,13 +887,19 @@ async function loadDashboard() {
       apiFetch("/api/audit-logs"),
     ]);
 
-    document.getElementById("dash-stat-lost").textContent =
-      myItems.filter((i) => i.report_type === "lost").length;
-    document.getElementById("dash-stat-found").textContent =
-      myItems.filter((i) => i.report_type === "found").length;
-    document.getElementById("dash-stat-matches").textContent = matches.length;
-    document.getElementById("dash-stat-recovered").textContent =
-      myItems.filter((i) => i.status === "RECOVERED").length;
+    animateCounter(
+      document.getElementById("dash-stat-lost"),
+      myItems.filter((i) => i.report_type === "lost").length
+    );
+    animateCounter(
+      document.getElementById("dash-stat-found"),
+      myItems.filter((i) => i.report_type === "found").length
+    );
+    animateCounter(document.getElementById("dash-stat-matches"), matches.length);
+    animateCounter(
+      document.getElementById("dash-stat-recovered"),
+      myItems.filter((i) => i.status === "RECOVERED").length
+    );
 
     document.getElementById("pref-in-app").checked = prefs.notify_in_app;
     document.getElementById("pref-email").checked = prefs.notify_email;
@@ -844,7 +925,7 @@ async function loadDashboard() {
       renderEmptyState(
         matchesBox,
         "No matches yet",
-        "Adjust filters or report your item so agents can match it.",
+        "Adjust filters or report your item so our 7 AI agents can match it.",
         "Report Lost Item",
         () => navigate("report-lost")
       );
@@ -862,15 +943,32 @@ async function loadDashboard() {
           )
         );
         row.appendChild(head);
-        row.appendChild(
+
+        const pair = el("div", "match-item-pair");
+        const previewItem = m.found_item?.has_image ? m.found_item : m.lost_item;
+        if (previewItem && previewItem.has_image) {
+          const thumbBox = el("div", "media-box media-box--thumb");
+          const img = document.createElement("img");
+          img.src = `/api/items/${previewItem.id}/image`;
+          img.loading = "lazy";
+          img.alt = `Photo of ${previewItem.name}`;
+          thumbBox.appendChild(img);
+          pair.appendChild(thumbBox);
+        }
+
+        const info = el("div", "");
+        info.appendChild(
           el(
             "strong",
             "",
             `Lost "${m.lost_item ? m.lost_item.name : m.lost_item_id}" ↔ Found "${m.found_item ? m.found_item.name : m.found_item_id}"`
           )
         );
-        row.appendChild(el("p", "text-sm text-muted mt-8", m.why_matched || ""));
-        const btns = el("div", "btn-group mt-8");
+        info.appendChild(el("p", "text-sm text-muted mt-4", m.why_matched || ""));
+        pair.appendChild(info);
+        row.appendChild(pair);
+
+        const btns = el("div", "btn-group mt-12");
         const detBtn = el("button", "btn btn--secondary", "Match Details");
         detBtn.type = "button";
         detBtn.addEventListener("click", () => openMatchModal(m.id));
@@ -897,7 +995,7 @@ async function loadDashboard() {
         const row = el("div", "list-row");
         row.appendChild(el("strong", "", `${it.name} (${it.report_type.toUpperCase()}) `));
         row.appendChild(el("span", "badge badge--neutral", it.status));
-        row.appendChild(el("p", "text-sm text-muted", `${it.category} · ${it.colour} · ${it.location.replace(/_/g, " ")}`));
+        row.appendChild(el("p", "text-sm text-muted mt-4", `${it.category} · ${it.colour} · ${it.location.replace(/_/g, " ")}`));
         row.appendChild(createStatusTimeline(it.status));
         itemsBox.appendChild(row);
       });
@@ -912,7 +1010,7 @@ async function loadDashboard() {
         const row = el("div", "list-row");
         row.appendChild(el("strong", "", `Claim #${c.id} (Match #${c.match_id}) `));
         row.appendChild(el("span", "badge badge--neutral", c.status));
-        row.appendChild(el("p", "text-sm text-muted", `Attempts: ${c.attempts}/3 · Locked: ${c.is_locked ? "Yes" : "No"}`));
+        row.appendChild(el("p", "text-sm text-muted mt-4", `Attempts: ${c.attempts}/3 · Locked: ${c.is_locked ? "Yes" : "No"}`));
         if (c.handover_code) {
           row.appendChild(
             el(
@@ -963,7 +1061,6 @@ async function loadDashboard() {
                 });
                 showStatus(`Claim #${c.id} marked RECOVERED!`);
                 await loadDashboard();
-                await loadMetaAndStats();
               });
             } catch (err) {
               showError(err.message);
@@ -984,11 +1081,32 @@ async function loadDashboard() {
       clearNode(notifBox);
       notifications.forEach((n) => {
         const row = el("div", "list-row");
-        row.appendChild(el("strong", "", `${n.title} `));
-        row.appendChild(el("span", n.is_read ? "badge badge--neutral" : "badge badge--warning", n.is_read ? "Read" : "Unread"));
+        const head = el("div", "card__header");
+        const titleWrap = el("div", "btn-group");
+        titleWrap.appendChild(el("strong", "", n.title));
+        const catGuess = /match/i.test(n.title)
+          ? "Match"
+          : /handover|recover/i.test(n.title)
+          ? "Handover"
+          : /claim|verif/i.test(n.title)
+          ? "Claim"
+          : "System";
+        titleWrap.appendChild(el("span", "badge badge--info", catGuess));
+        head.appendChild(titleWrap);
+        head.appendChild(
+          el(
+            "span",
+            n.is_read ? "badge badge--neutral" : "badge badge--warning",
+            n.is_read ? "Read" : "Unread"
+          )
+        );
+        row.appendChild(head);
         row.appendChild(el("p", "text-sm", n.message));
+        if (n.created_at) {
+          row.appendChild(el("p", "text-xs text-muted", new Date(n.created_at).toLocaleString()));
+        }
         if (!n.is_read) {
-          const readBtn = el("button", "btn btn--secondary", "Mark as read");
+          const readBtn = el("button", "btn btn--secondary mt-8", "Mark as read");
           readBtn.type = "button";
           readBtn.addEventListener("click", async () => {
             await apiFetch(`/api/notifications/${n.id}/read`, { method: "POST" });
@@ -1000,19 +1118,8 @@ async function loadDashboard() {
       });
     }
 
-    const actBox = document.getElementById("activity-list");
-    if (!logs.length) {
-      renderEmptyState(actBox, "No agent events yet", "Submit a report to see multi-agent logs.");
-    } else {
-      clearNode(actBox);
-      logs.forEach((entry) => {
-        const row = el("div", "list-row");
-        row.appendChild(el("span", "badge badge--info", entry.agent_name));
-        row.appendChild(el("strong", "", ` ${entry.action} `));
-        row.appendChild(el("p", "text-sm text-muted mt-8", entry.details));
-        actBox.appendChild(row);
-      });
-    }
+    renderAuditList(document.getElementById("dash-recent-activity"), logs, 5);
+    renderAuditList(document.getElementById("activity-list"), logs, null);
     await refreshUnreadCount();
   } catch (err) {
     showError(err.message);
@@ -1058,6 +1165,7 @@ function renderAdminChart(container, breakdown) {
 }
 
 async function loadAdminDashboard() {
+  if (!state.user || state.user.role !== "admin") return;
   const statsBox = document.getElementById("admin-stats-cards");
   const chartBox = document.getElementById("admin-chart-container");
   const tbody = document.getElementById("admin-claims-tbody");
@@ -1078,15 +1186,17 @@ async function loadAdminDashboard() {
 
     clearNode(statsBox);
     [
-      ["Lost", stats.lost_count],
-      ["Found", stats.found_count],
-      ["Matched", stats.matched_count],
-      ["Recovered", `${stats.recovered_count} (${stats.recovery_rate}%)`],
-    ].forEach(([lbl, val]) => {
-      const tile = el("div", "stat-card");
-      tile.appendChild(el("span", "stat-card__value", val));
+      ["Lost Reports", stats.lost_count, true],
+      ["Found Reports", stats.found_count, true],
+      ["Total Matches", stats.matched_count, true],
+      ["Recovered", `${stats.recovered_count} (${stats.recovery_rate}%)`, false],
+    ].forEach(([lbl, val, numeric]) => {
+      const tile = el("div", "stat-card stagger-card");
+      const vSpan = el("span", "stat-card__value", numeric ? "0" : val);
+      tile.appendChild(vSpan);
       tile.appendChild(el("span", "stat-card__label", lbl));
       statsBox.appendChild(tile);
+      if (numeric) animateCounter(vSpan, val);
     });
 
     renderAdminChart(chartBox, stats.category_breakdown);
@@ -1137,14 +1247,7 @@ async function loadAdminDashboard() {
       tbody.appendChild(tr);
     });
 
-    clearNode(auditBox);
-    logs.forEach((entry) => {
-      const row = el("div", "list-row");
-      row.appendChild(el("span", "badge badge--info", entry.agent_name));
-      row.appendChild(el("strong", "", ` ${entry.action} `));
-      row.appendChild(el("p", "text-sm text-muted mt-8", entry.details));
-      auditBox.appendChild(row);
-    });
+    renderAuditList(auditBox, logs, null);
   } catch (err) {
     showError(err.message);
   }
@@ -1162,6 +1265,11 @@ function bindEvents() {
     hamBtn.setAttribute("aria-expanded", open ? "true" : "false");
   });
 
+  document.getElementById("brand-home-link").addEventListener("click", (e) => {
+    e.preventDefault();
+    navigate(state.user ? (state.user.role === "admin" ? "admin" : "dashboard") : "login");
+  });
+
   document.body.addEventListener("click", (e) => {
     const navTarget = e.target.closest(".nav-link");
     if (navTarget && navTarget.dataset.nav) {
@@ -1170,14 +1278,15 @@ function bindEvents() {
     }
   });
 
-  document.getElementById("hero-report-lost").addEventListener("click", () => navigate("report-lost"));
-  document.getElementById("hero-report-found").addEventListener("click", () => navigate("report-found"));
-
   document.querySelectorAll(".dash-sub-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchDashSubPanel(btn.dataset.dash));
   });
 
-  /* Auth Tabs + Arrow Key Navigation */
+  document.getElementById("btn-view-all-activity").addEventListener("click", () => {
+    switchDashSubPanel("activity");
+  });
+
+  /* Auth Tabs, Links & Arrow Key Navigation */
   const tabLogin = document.getElementById("tab-login");
   const tabReg = document.getElementById("tab-register");
   function activateAuthTab(which) {
@@ -1186,9 +1295,16 @@ function bindEvents() {
     tabReg.setAttribute("aria-selected", isLogin ? "false" : "true");
     document.getElementById("panel-login").classList.toggle("hidden", !isLogin);
     document.getElementById("panel-register").classList.toggle("hidden", isLogin);
+    setAuthHeading(!isLogin);
+    showInlineBanner("login-form-error", "");
+    showInlineBanner("register-form-error", "");
+    window.history.replaceState({}, "", isLogin ? "/login" : "/register");
   }
   tabLogin.addEventListener("click", () => activateAuthTab("login"));
   tabReg.addEventListener("click", () => activateAuthTab("register"));
+  document.getElementById("link-to-register").addEventListener("click", () => activateAuthTab("register"));
+  document.getElementById("link-to-login").addEventListener("click", () => activateAuthTab("login"));
+
   [tabLogin, tabReg].forEach((tab) => {
     tab.addEventListener("keydown", (e) => {
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
@@ -1199,19 +1315,36 @@ function bindEvents() {
     });
   });
 
-  /* Show/Hide Password */
+  /* Show/Hide Password Controls */
   [
     ["toggle-login-pwd", "login-password"],
     ["toggle-reg-pwd", "reg-password"],
+    ["toggle-reg-confirm-pwd", "reg-confirm-password"],
   ].forEach(([btnId, inpId]) => {
     const b = document.getElementById(btnId);
     const inp = document.getElementById(inpId);
+    if (!b || !inp) return;
     b.addEventListener("click", () => {
       const showing = inp.type === "text";
       inp.type = showing ? "password" : "text";
       b.textContent = showing ? "Show" : "Hide";
       b.setAttribute("aria-pressed", showing ? "false" : "true");
     });
+  });
+
+  /* Live Password Strength Indicator */
+  document.getElementById("reg-password").addEventListener("input", (e) => {
+    const info = evaluatePasswordStrength(e.target.value);
+    const fill = document.getElementById("reg-strength-fill");
+    const lbl = document.getElementById("reg-strength-label");
+    if (fill) {
+      if (info.level) {
+        fill.setAttribute("data-level", info.level);
+      } else {
+        fill.removeAttribute("data-level");
+      }
+    }
+    if (lbl) lbl.textContent = info.label;
   });
 
   function postLoginNavigate(user, serverRedirectTo) {
@@ -1223,7 +1356,7 @@ function bindEvents() {
       ? "/admin"
       : "/dashboard";
     state.pendingNext = null;
-    document.getElementById("auth-redirect-banner").classList.add("hidden");
+    showInlineBanner("auth-redirect-banner", "");
     navigate(pathToNavKey(chosen));
   }
 
@@ -1242,21 +1375,41 @@ function bindEvents() {
           });
           state.user = data.user;
           updateUserUI();
-          await loadMetaAndStats();
-          showStatus(`Signed in as ${data.user.username} (${data.user.role}).`);
+          showStatus(`Signed in as ${data.user.full_name || data.user.username} (${data.user.role}).`);
           postLoginNavigate(data.user, data.redirect_to);
         } catch (err) {
+          showInlineBanner("login-form-error", err.message);
           showError(err.message);
         }
       });
     });
   });
 
-  /* Login & Register Forms */
+  /* Login Form */
   document.getElementById("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.target;
     const btn = document.getElementById("btn-login-submit");
+    const identifier = form.username.value.trim();
+    const pwd = form.password.value;
+    const rememberMe = Boolean(form.remember_me?.checked);
+
+    showInlineBanner("login-form-error", "");
+    let valid = true;
+    if (!identifier) {
+      setFieldError("login-username", "login-username-err", "Enter your campus email or username.");
+      valid = false;
+    } else {
+      setFieldError("login-username", "login-username-err", "");
+    }
+    if (!pwd) {
+      setFieldError("login-password", "login-password-err", "Enter your password.");
+      valid = false;
+    } else {
+      setFieldError("login-password", "login-password-err", "");
+    }
+    if (!valid) return;
+
     await withLoading(btn, async () => {
       try {
         const nextParam = state.pendingNext ? `?next=${encodeURIComponent(state.pendingNext)}` : "";
@@ -1264,24 +1417,69 @@ function bindEvents() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            username: form.username.value.trim(),
-            password: form.password.value,
+            username: identifier,
+            password: pwd,
+            remember_me: rememberMe,
           }),
         });
         state.user = data.user;
         updateUserUI();
-        showStatus(`Welcome back, ${data.user.username}!`);
+        showStatus(`Welcome back, ${data.user.full_name || data.user.username}!`);
         postLoginNavigate(data.user, data.redirect_to);
       } catch (err) {
+        showInlineBanner("login-form-error", err.message);
         showError(err.message);
       }
     });
   });
 
+  /* Register Form */
   document.getElementById("register-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.target;
     const btn = document.getElementById("btn-register-submit");
+    const fullName = form.full_name.value.trim();
+    const email = form.email.value.trim();
+    const password = form.password.value;
+    const confirmPwd = form.confirm_password.value;
+    const termsAccepted = Boolean(form.terms_accepted.checked);
+
+    showInlineBanner("register-form-error", "");
+    showInlineBanner("register-success-banner", "");
+
+    let valid = true;
+    if (fullName.length < 2) {
+      setFieldError("reg-fullname", "reg-fullname-err", "Enter your full name (min 2 chars).");
+      valid = false;
+    } else {
+      setFieldError("reg-fullname", "reg-fullname-err", "");
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      setFieldError("reg-email", "reg-email-err", "Enter a valid college email address.");
+      valid = false;
+    } else {
+      setFieldError("reg-email", "reg-email-err", "");
+    }
+    if (password.length < 8) {
+      setFieldError("reg-password", "reg-password-err", "Password must be at least 8 characters.");
+      valid = false;
+    } else {
+      setFieldError("reg-password", "reg-password-err", "");
+    }
+    if (confirmPwd !== password) {
+      setFieldError("reg-confirm-password", "reg-confirm-err", "Passwords do not match.");
+      valid = false;
+    } else {
+      setFieldError("reg-confirm-password", "reg-confirm-err", "");
+    }
+    if (!termsAccepted) {
+      setFieldError("reg-terms", "reg-terms-err", "Please accept the campus verification rules.");
+      valid = false;
+    } else {
+      setFieldError("reg-terms", "reg-terms-err", "");
+    }
+    if (!valid) return;
+
     await withLoading(btn, async () => {
       try {
         const nextParam = state.pendingNext ? `?next=${encodeURIComponent(state.pendingNext)}` : "";
@@ -1289,17 +1487,27 @@ function bindEvents() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            username: form.username.value.trim(),
-            email: form.email.value.trim(),
-            full_name: form.full_name.value.trim(),
-            password: form.password.value,
+            email,
+            full_name: fullName,
+            password,
+            terms_accepted: termsAccepted,
           }),
         });
         state.user = data.user;
         updateUserUI();
-        showStatus(`Account created for ${data.user.username}.`);
-        postLoginNavigate(data.user, data.redirect_to);
+        showInlineBanner(
+          "register-success-banner",
+          `Account created for ${data.user.full_name}! Opening your dashboard...`
+        );
+        showStatus(`Account created for ${data.user.full_name}.`);
+        const delayMs = prefersReducedMotion() ? 0 : 320;
+        setTimeout(() => {
+          showInlineBanner("register-success-banner", "");
+          form.reset();
+          postLoginNavigate(data.user, data.redirect_to);
+        }, delayMs);
       } catch (err) {
+        showInlineBanner("register-form-error", err.message);
         showError(err.message);
       }
     });
@@ -1310,11 +1518,12 @@ function bindEvents() {
     state.user = null;
     state.pendingNext = null;
     updateUserUI();
-    showStatus("Signed out.");
-    navigate("home");
+    showStatus("Signed out safely.");
+    navigate("login");
   }
   document.getElementById("btn-logout").addEventListener("click", handleLogout);
   document.getElementById("mobile-logout-btn").addEventListener("click", handleLogout);
+  document.getElementById("mobile-bottom-logout").addEventListener("click", handleLogout);
 
   /* Report Form Stepper & Interactions */
   document.getElementById("report-type").addEventListener("change", (e) => {
@@ -1407,7 +1616,7 @@ function bindEvents() {
     e.preventDefault();
     if (!state.user) {
       showError("Please sign in before submitting a report.");
-      navigate("auth");
+      navigate("login");
       return;
     }
     if (!validateStep1()) {
@@ -1433,7 +1642,6 @@ function bindEvents() {
         document.getElementById("report-success-hints").textContent = created.duplicate_warning
           ? created.duplicate_warning
           : (created.context_hints || []).join(" ");
-        await loadMetaAndStats();
         showStatus(`Report #${created.id} submitted.`);
       } catch (err) {
         showError(err.message);
@@ -1444,7 +1652,7 @@ function bindEvents() {
   document.getElementById("btn-goto-dashboard").addEventListener("click", () => navigate("dashboard"));
   document.getElementById("btn-new-report").addEventListener("click", () => navigate("report-lost"));
 
-  /* Public Browse & Dashboard Filters (Debounced) */
+  /* Authenticated Directory & Dashboard Filters (Debounced) */
   document.getElementById("browse-filter-form").addEventListener("submit", (e) => {
     e.preventDefault();
     state.publicPage = 1;
@@ -1513,7 +1721,7 @@ function bindEvents() {
   async function triggerDemoLoad() {
     const res = await apiFetch("/api/demo/load", { method: "POST" });
     showStatus(res.message || "Demo scenario loaded.");
-    await loadMetaAndStats();
+    if (state.user) await loadDashboard();
   }
   document.getElementById("btn-load-demo").addEventListener("click", triggerDemoLoad);
   document.getElementById("mobile-demo-btn").addEventListener("click", triggerDemoLoad);
@@ -1536,13 +1744,20 @@ function bindEvents() {
       saveDraftInMemory();
     },
   });
+
+  const quickBotBtn = document.getElementById("dash-quick-bot");
+  if (quickBotBtn) {
+    quickBotBtn.addEventListener("click", () => {
+      document.getElementById("btn-open-bot").click();
+    });
+  }
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
   initTheme();
   bindEvents();
   try {
-    await loadMetaAndStats();
+    await loadMeta();
   } catch (err) {
     showError(err.message);
   }
@@ -1556,12 +1771,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   const initialNav = pathToNavKey(window.location.pathname);
-  if (msgRaw && initialNav === "login") {
-    const banner = document.getElementById("auth-redirect-banner");
-    if (banner) {
-      banner.textContent = msgRaw;
-      banner.classList.remove("hidden");
-    }
+  if (msgRaw && (initialNav === "login" || initialNav === "register")) {
+    showInlineBanner("auth-redirect-banner", msgRaw);
   }
   navigate(initialNav, { skipPush: true, keepBanner: Boolean(msgRaw) });
 });

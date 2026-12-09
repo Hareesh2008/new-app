@@ -1,10 +1,10 @@
 /* Design System Tokens — Light & Dark Themes (WCAG 2.1 AA >= 4.5:1 contrast) */
 
 :root {
-  /* Palette: Deep Indigo primary + Warm Teal accent */
+  /* Palette: Deep Indigo primary + Crisp Teal accent (Stripe/Linear/Vercel inspired) */
   --color-primary: #3730a3;
   --color-primary-hover: #312e81;
-  --color-primary-soft: #e0e7ff;
+  --color-primary-soft: #eef2ff;
   --color-on-primary: #ffffff;
 
   --color-accent: #0f766e;
@@ -28,16 +28,20 @@
   --bg: var(--gray-50);
   --surface: #ffffff;
   --surface-subtle: var(--gray-100);
+  --surface-elevated: #ffffff;
   --text: var(--gray-900);
-  --text-muted: var(--gray-700);
-  --border: var(--gray-300);
+  --text-muted: var(--gray-600);
+  --border: var(--gray-200);
+  --border-strong: var(--gray-300);
   --focus-ring: #3730a3;
 
-  /* Semantic colours */
+  /* Semantic colours (verified >= 4.5:1) */
   --success-bg: #dcfce7;
   --success-fg: #14532d;
+  --success-solid: #15803d;
   --warning-bg: #fef3c7;
   --warning-fg: #78350f;
+  --warning-solid: #b45309;
   --danger-bg: #fee2e2;
   --danger-fg: #7f1d1d;
   --danger-solid: #b91c1c;
@@ -53,7 +57,7 @@
   --text-20: 1.25rem;
   --text-24: 1.5rem;
   --text-32: clamp(1.5rem, 2.5vw, 2rem);
-  --text-40: clamp(1.75rem, 3.2vw, 2.5rem);
+  --text-40: clamp(1.75rem, 3.2vw, 2.35rem);
 
   /* 8px-aligned spacing scale: 4/8/12/16/24/32/48/64 */
   --space-4: 0.25rem;
@@ -65,15 +69,18 @@
   --space-48: 3rem;
   --space-64: 4rem;
 
-  /* Radii & two soft shadow levels */
+  /* Radii & refined two-level elevation */
   --radius-input: 8px;
   --radius-card: 12px;
+  --radius-lg: 16px;
   --radius-pill: 999px;
-  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.06);
-  --shadow-2: 0 8px 24px rgba(15, 23, 42, 0.09);
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-2: 0 12px 28px -4px rgba(15, 23, 42, 0.1), 0 4px 10px -2px rgba(15, 23, 42, 0.05);
 
-  /* Motion */
-  --transition-fast: 170ms cubic-bezier(0.2, 0, 0, 1);
+  /* Smooth SaaS motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-fast: 180ms var(--ease-out);
+  --transition-med: 280ms var(--ease-out);
   --container-max: 1200px;
 }
 
@@ -92,23 +99,27 @@
     --bg: #0b1120;
     --surface: #111827;
     --surface-subtle: #1e293b;
+    --surface-elevated: #172033;
     --text: #f8fafc;
     --text-muted: #cbd5e1;
-    --border: #334155;
+    --border: #283548;
+    --border-strong: #3b4b63;
     --focus-ring: #facc15;
 
     --success-bg: #052e16;
     --success-fg: #bbf7d0;
+    --success-solid: #22c55e;
     --warning-bg: #451a03;
     --warning-fg: #fde68a;
+    --warning-solid: #f59e0b;
     --danger-bg: #450a0a;
     --danger-fg: #fecaca;
     --danger-solid: #ef4444;
     --info-bg: #1e1b4b;
     --info-fg: #c7d2fe;
 
-    --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.4);
-    --shadow-2: 0 10px 28px rgba(0, 0, 0, 0.55);
+    --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.45);
+    --shadow-2: 0 14px 32px rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -126,21 +137,25 @@
   --bg: #0b1120;
   --surface: #111827;
   --surface-subtle: #1e293b;
+  --surface-elevated: #172033;
   --text: #f8fafc;
   --text-muted: #cbd5e1;
-  --border: #334155;
+  --border: #283548;
+  --border-strong: #3b4b63;
   --focus-ring: #facc15;
 
   --success-bg: #052e16;
   --success-fg: #bbf7d0;
+  --success-solid: #22c55e;
   --warning-bg: #451a03;
   --warning-fg: #fde68a;
+  --warning-solid: #f59e0b;
   --danger-bg: #450a0a;
   --danger-fg: #fecaca;
   --danger-solid: #ef4444;
   --info-bg: #1e1b4b;
   --info-fg: #c7d2fe;
 
-  --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.4);
-  --shadow-2: 0 10px 28px rgba(0, 0, 0, 0.55);
+  --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-2: 0 14px 32px rgba(0, 0, 0, 0.6);
 }

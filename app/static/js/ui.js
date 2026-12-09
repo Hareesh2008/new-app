@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Safe DOM helpers, reusable UI widgets, score rings, timelines, and focus trapping.
+ * Safe DOM helpers, reusable UI widgets, animated counters, score rings, timelines, and focus trapping.
  */
 
 const STATUS_TIMELINE = [
@@ -12,6 +12,12 @@ const STATUS_TIMELINE = [
   "HANDOVER",
   "RECOVERED",
 ];
+
+export function prefersReducedMotion() {
+  return Boolean(
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 export function el(tag, className = "", text = null) {
   const node = document.createElement(tag);
@@ -44,16 +50,85 @@ export function debounce(fn, waitMs = 250) {
   };
 }
 
+export function animateCounter(node, targetNumber, durationMs = 420) {
+  if (!node) return;
+  const end = Number(targetNumber) || 0;
+  if (prefersReducedMotion() || end <= 0) {
+    node.textContent = String(end);
+    return;
+  }
+  const start = Number(node.textContent) || 0;
+  if (start === end) {
+    node.textContent = String(end);
+    return;
+  }
+  const startedAt = performance.now();
+  function tick(now) {
+    const progress = Math.min(1, (now - startedAt) / durationMs);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    node.textContent = String(Math.round(start + (end - start) * eased));
+    if (progress < 1) {
+      requestAnimationFrame(tick);
+    } else {
+      node.textContent = String(end);
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+export function evaluatePasswordStrength(password) {
+  if (!password) {
+    return { level: "", label: "Use 8+ chars with letters, numbers, and a symbol." };
+  }
+  let score = 0;
+  if (password.length >= 8) score += 1;
+  if (password.length >= 12) score += 1;
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+  if (/\d/.test(password)) score += 1;
+  if (/[^A-Za-z0-9]/.test(password)) score += 1;
+
+  if (password.length < 8 || score <= 1) {
+    return { level: "weak", label: "Strength: Weak — use at least 8 characters." };
+  }
+  if (score === 2) {
+    return { level: "fair", label: "Strength: Fair — add numbers or symbols." };
+  }
+  if (score === 3 || score === 4) {
+    return { level: "good", label: "Strength: Good — strong campus password." };
+  }
+  return { level: "strong", label: "Strength: Strong — high entropy password." };
+}
+
+export function formatAgentStage(entry) {
+  const actionMap = {
+    REPORT_RECEIVED: "Processing new report",
+    IMAGE_ANALYZED: "Analysing uploaded image",
+    DESCRIPTION_ANALYZED: "Understanding item description",
+    LOCATION_SCORED: "Comparing location and time",
+    MATCH_SCORED: "Calculating match confidence",
+    CLAIM_INITIATED: "Preparing ownership verification",
+    VERIFICATION_COMPLETED: "Ownership verification checked",
+    NOTIFICATION_SENT: "Sending notifications",
+    HANDOVER_SCHEDULED: "Coordinating safe handover",
+    ITEM_RECOVERED: "Marked item recovered",
+  };
+  const label = actionMap[entry.action] || String(entry.action || "Agent update").replace(/_/g, " ");
+  return label;
+}
+
 export function showToast(message, isError = false) {
   const region = document.getElementById("toast-region");
   if (!region) return;
   const toast = el("div", isError ? "toast toast--error" : "toast", message);
   region.appendChild(toast);
   setTimeout(() => {
-    if (toast.parentNode) {
-      toast.parentNode.removeChild(toast);
-    }
-  }, 4200);
+    toast.classList.add("toast--leaving");
+    setTimeout(() => {
+      if (toast.parentNode) {
+        toast.parentNode.removeChild(toast);
+      }
+    }, 240);
+  }, 4000);
 }
 
 export function showStatus(message) {
@@ -101,12 +176,12 @@ export function renderEmptyState(container, title, subtitle, ctaLabel = "", onCt
 
 export function createScoreRing(score, confidenceLabel) {
   const pct = Math.round(score * 100);
-  const labelText = pct >= 80 ? "Strong match" : pct >= 60 ? "Possible match" : "Weak match";
+  const labelText = pct >= 80 ? "Strong match" : pct >= 60 ? "Medium match" : "Low match";
   const wrap = el("div", "score-ring-wrap");
 
   const radius = 27;
   const circ = 2 * Math.PI * radius;
-  const offset = circ * (1 - Math.min(1, Math.max(0, score)));
+  const targetOffset = circ * (1 - Math.min(1, Math.max(0, score)));
 
   const svg = svgEl("svg", {
     class: "score-ring",
@@ -115,25 +190,33 @@ export function createScoreRing(score, confidenceLabel) {
     "aria-label": `${pct}% ${labelText}`,
   });
   svg.appendChild(svgEl("circle", { class: "score-ring__bg", cx: 34, cy: 34, r: radius }));
-  svg.appendChild(
-    svgEl("circle", {
-      class: "score-ring__fg",
-      cx: 34,
-      cy: 34,
-      r: radius,
-      "stroke-dasharray": circ.toFixed(2),
-      "stroke-dashoffset": offset.toFixed(2),
-    })
-  );
+  const fgCircle = svgEl("circle", {
+    class: "score-ring__fg",
+    cx: 34,
+    cy: 34,
+    r: radius,
+    "stroke-dasharray": circ.toFixed(2),
+    "stroke-dashoffset": prefersReducedMotion() ? targetOffset.toFixed(2) : circ.toFixed(2),
+  });
+  svg.appendChild(fgCircle);
+
+  if (!prefersReducedMotion()) {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        fgCircle.setAttribute("stroke-dashoffset", targetOffset.toFixed(2));
+      });
+    });
+  }
+
   const txt = svgEl("text", { class: "score-ring__text", x: 34, y: 34 });
   txt.textContent = `${pct}%`;
   svg.appendChild(txt);
   wrap.appendChild(svg);
 
   const badgeCls =
-    confidenceLabel === "High"
+    pct >= 80 || confidenceLabel === "High"
       ? "badge badge--success"
-      : confidenceLabel === "Medium"
+      : pct >= 60 || confidenceLabel === "Medium"
       ? "badge badge--warning"
       : "badge badge--danger";
   wrap.appendChild(el("span", badgeCls, `${pct}% · ${labelText}`));

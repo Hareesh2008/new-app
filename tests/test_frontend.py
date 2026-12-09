@@ -82,3 +82,20 @@ def test_static_js_avoids_innerhtml_and_checks_docs() -> None:
 
     assert Path("docs/accessibility-checklist.md").is_file()
     assert Path("docs/ui-components.md").is_file()
+
+
+def test_responsive_breakpoints_and_auth_first_ui_features() -> None:
+    """Verify responsive breakpoints, overflow protection, strength meter, and motion rules."""
+    pages_css = (STATIC_DIR / "css" / "pages.css").read_text(encoding="utf-8")
+    base_css = (STATIC_DIR / "css" / "base.css").read_text(encoding="utf-8")
+    components_css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+
+    assert "overflow-x: hidden;" in base_css
+    for bp in ("480px", "768px", "1024px", "1280px"):
+        assert bp in pages_css, f"Missing responsive breakpoint {bp} in pages.css"
+
+    assert "strength-meter" in components_css and "strength-meter" in index_html
+    assert "progress-track" in components_css and "progress-track" in index_html
+    assert "auth-stage" in pages_css and "auth-stage" in index_html
+    assert "stagger-card" in base_css and "stagger-card" in index_html

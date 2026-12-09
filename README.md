@@ -133,38 +133,44 @@ gcloud run deploy lost-found-detective \
 
 ---
 
-## 5. Demo Walkthrough (< 2 Minutes)
+## 5. How to Register & Demo Walkthrough (< 2 Minutes)
 
-Demo credentials created by `python -m app.services.demo_seed` or the **Demo Data** / Judge Quick Login buttons:
-- **Student A (Claimant):** `student_a` / `StudentA@123`
-- **Student B (Finder):** `student_b` / `StudentB@123`
-- **Admin:** `admin` / `AdminPass@123`
+### Registration & Login-First Flow
+1. Open `http://127.0.0.1:8000` — logged-out visitors see the **Login / Register** screen directly (all internal pages, dashboard, reports, and directory routes redirect unauthenticated users to `/login`).
+2. Select **Register**, enter your **Full Name**, **College Email**, **Password** (with live strength indicator), and **Confirm Password**, accept the campus verification rules, and click **Create Account**. Registration validates and hashes the password (`bcrypt`), sets an `HttpOnly` session cookie, and automatically opens **My Dashboard**.
+3. Existing users can sign in with either their **Email or Username**, optionally check **Remember me**, and return to the originally requested safe internal path.
 
-1. Open `http://127.0.0.1:8000` and click **Demo Data** in the top bar (or go to **Sign in** and click **Login as Student A**).
-2. View the **Landing Hero** (`"Lost something? Let our AI detective find it"`), live stats, **How it works**, **Meet the AI agents**, and the **`Local mode`** / **`AI-enhanced`** badge.
-3. Click **Ask Detective Bot** and choose a suggested prompt (`"I lost my black wallet near the library"`) to see instant extraction, form pre-fill, and candidate found-item preview.
-4. On **My Dashboard**, inspect the `"Black leather wallet" ↔ "Black Fossil purse"` animated match score ring, filter chips, and **Match Details** modal (side-by-side photos, factor bars, 2-sentence explanation, suggested pickup desk).
+### Demo Walkthrough
+Demo credentials created by `python -m app.services.demo_seed` or the **Judge Demo Quick Access** buttons:
+- **Student A (Claimant):** `student_a@campus.edu` (`student_a`) / `StudentA@123`
+- **Student B (Finder):** `student_b@campus.edu` (`student_b`) / `StudentB@123`
+- **Admin:** `admin@campus.edu` (`admin`) / `AdminPass@123`
+
+1. Open `http://127.0.0.1:8000` and click **Login as Student A** under **Judge Demo Quick Access** (or register a new account).
+2. View your **Main Dashboard** welcome header, animated KPI counters (`My Lost Reports`, `My Found Reports`, `Possible Matches`, `Items Recovered`), quick actions, and recent **Agent Activity**.
+3. Click **Ask Detective Bot** and choose a suggested prompt (`"I lost my black wallet near the library"`) to see instant extraction, 3-step form pre-fill, and candidate found-item preview.
+4. On **My Dashboard**, inspect the `"Black leather wallet" ↔ "Black Fossil purse"` animated match score ring (`Strong match` / `Medium match` / `Low match`), filter chips, and **Match Breakdown** modal (side-by-side photos, animated factor bars, 2-sentence explanation, suggested pickup desk).
 5. Click **This is mine** to walk through the 1-question-at-a-time verification wizard (`"Student ID 2024CS09, blue metro card"`, `"silver guitar sticker inside"`) → **VERIFIED**.
 6. Click **Schedule Handover** to generate the **one-time handover code**, then enter that code and click **Confirm Recovery** → **RECOVERED**.
-7. Check the **Agent Activity** panel in the dashboard sidebar to see every multi-agent decision, or click **Login as Admin** to inspect SVG charts, the responsive claim queue table, and CSV export.
+7. Check the **Agent Activity** panel in the dashboard sidebar to see every verified multi-agent decision, or sign out and click **Login as Admin** to inspect SVG charts, the responsive claim queue table, and CSV export.
 
 ---
 
 ## 6. UI and Design
 
 - **Design System (`app/static/css/tokens.css`, `base.css`, `components.css`, `pages.css`):** Hand-written offline CSS (zero frameworks, zero CDN, zero web fonts) with an 8px spacing scale (`4/8/12/16/24/32/48/64`), deep indigo primary + warm teal accent, neutral gray scale (`50`–`900`), soft 2-level elevation, inline SVG sprite icons, and identical semantic token names across **Light** and **Dark** themes (`prefers-color-scheme` + persistent header toggle). See [ui-components.md](docs/ui-components.md).
-- **Responsive Architecture:** Mobile-first breakpoints at `480px`, `768px`, `1024px`, and `1280px` with zero horizontal overflow from `320px` upward: sticky desktop top navbar + dashboard sidebar (`>=1024px`), collapsible mobile hamburger drawer + fixed mobile bottom navigation bar (`Home`, `Lost`, `Found`, `Matches`, `Profile`), stacked card tables on mobile, and bottom-sheet modals / full-screen Detective Bot sheet on phones.
-- **Modular Vanilla JS (`app/static/js/{api,ui,bot,app}.js`):** ES6 modules using `createElement` + `textContent` exclusively (no `innerHTML`), debounced search, in-memory draft autosave, client-side canvas image compression, and button loading states to prevent double submits.
-- **Accessibility (WCAG 2.1 AA):** One `<h1>` per page, semantic landmarks, paired labels and `aria-describedby` inline errors, `44x44px` minimum touch targets, focus trapping + Escape close in dialogs/drawers, arrow-key tab navigation, ARIA live regions, non-colour match labels (`Strong match`, `Possible match`, `Weak match`), and `@media (prefers-reduced-motion: reduce)`. See [accessibility-checklist.md](docs/accessibility-checklist.md).
+- **Responsive Architecture:** Mobile-first breakpoints at `480px`, `768px`, `1024px`, and `1280px` with zero horizontal overflow from `320px` upward: sticky desktop top navbar + dashboard sidebar (`>=1024px`), collapsible mobile hamburger drawer + authenticated mobile bottom navigation bar (`Dashboard`, `Lost`, `Found`, `Gallery`, `Logout`), stacked card tables on mobile, and bottom-sheet modals / full-screen Detective Bot sheet on phones.
+- **Tasteful Motion & Modular JS (`app/static/js/{api,ui,bot,app}.js`):** GPU-friendly CSS transitions (`authEnter`, `ambientFloat`, `staggerUp`, `successPop`, animated score rings, factor progress bars, password strength meter, KPI counter animations) strictly disabled under `prefers-reduced-motion`, plus ES6 modules using `createElement` + `textContent` exclusively (no `innerHTML`), debounced search, in-memory draft autosave, client-side canvas image compression, and loading spinners to prevent double submits.
+- **Accessibility (WCAG 2.1 AA):** One `<h1>` per page, semantic landmarks, paired labels and `aria-describedby` inline errors, `44x44px` minimum touch targets, focus trapping + Escape close in dialogs/drawers, arrow-key tab navigation, ARIA live regions, non-colour match labels (`Strong match`, `Medium match`, `Low match`), and `@media (prefers-reduced-motion: reduce)`. See [accessibility-checklist.md](docs/accessibility-checklist.md).
 
 ---
 
 ## 7. Security, Accessibility, Efficiency & Testing Summary
 
-- **Security:** Pydantic v2 validation on all payloads; zero `innerHTML` with user data; strict CSP (`default-src 'self'`); `bcrypt` password hashing + `HS256` `HttpOnly` cookie/JWT auth; ownership + `require_admin` route guards; sliding-window rate limits on login, verification, chat, and AI endpoints; Pillow-verified `jpeg`/`png`/`webp` uploads (<= 2 MB), EXIF stripped, random UUID filenames stored outside `static/`, served via controlled endpoint; private details normalised and omitted from every API schema; formula-injection-safe CSV export; prompt-injection `<untrusted_data>` delimiters for Gemini.
+- **Security:** Pydantic v2 validation on all payloads; zero `innerHTML` with user data; strict CSP (`default-src 'self'`); `bcrypt` password hashing + `HS256` `HttpOnly` cookie/JWT auth (supporting email or username login and 7-day Remember Me); open-redirect path sanitisation (`?next=`); ownership + `require_admin` route guards; sliding-window rate limits on login, verification, chat, and AI endpoints; Pillow-verified `jpeg`/`png`/`webp` uploads (<= 2 MB), EXIF stripped, random UUID filenames stored outside `static/`, served via controlled endpoint; private details normalised and omitted from every API schema; formula-injection-safe CSV export; prompt-injection `<untrusted_data>` delimiters for Gemini.
 - **Accessibility (WCAG 2.1 AA):** Light & dark themes (`prefers-color-scheme` + persistent toggle), ≥ 4.5:1 contrast in both themes, skip link, semantic landmarks, labelled controls, keyboard-accessible stepper/dropzone/drawer/modals, ARIA live regions, non-colour match ring + text labels, and `prefers-reduced-motion` support. See [accessibility-checklist.md](docs/accessibility-checklist.md).
 - **Efficiency:** Precomputed cached image features at upload; in-memory LRU cache on Gemini calls; `BackgroundTasks` for non-blocking report analysis; candidate pre-filtering by opposite type, category, and time window; SQLite indexes on `report_type`, `category`, `status`, `created_at`; paginated listings; client-side canvas image compression.
-- **Testing:** `pytest` suite (`38` tests, **91% coverage** across `app/agents/` and `app/services/`) using programmatic Pillow images and mocked `httpx` Gemini responses (no real network calls).
+- **Testing:** `pytest` suite (`50` tests) covering auth-first gating, agents, weighted scoring, Gemini fallback, upload security, E2E recovery, and UI/accessibility invariants using programmatic Pillow images and mocked `httpx` Gemini responses (no real network calls).
 
 ---
 
