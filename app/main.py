@@ -7,8 +7,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
-from app.core.config import get_settings
+from app.api.claims import router as claims_router
+from app.api.items import router as items_router
+from app.api.matches import router as matches_router
+from app.api.notifications import router as notifications_router
+from app.core.config import CAMPUS_LOCATIONS, ITEM_CATEGORIES, get_settings
 from app.core.database import init_db
 from app.core.logging import logger
 
@@ -66,7 +71,20 @@ def create_app() -> FastAPI:
         """Return service health status."""
         return {"status": "ok", "app": settings.app_name}
 
+    @application.get("/api/meta", tags=["system"])
+    def get_metadata() -> dict[str, list[str]]:
+        """Return configurable campus locations and supported item categories."""
+        return {
+            "locations": list(CAMPUS_LOCATIONS),
+            "categories": list(ITEM_CATEGORIES),
+        }
+
     application.include_router(auth_router)
+    application.include_router(items_router)
+    application.include_router(matches_router)
+    application.include_router(claims_router)
+    application.include_router(notifications_router)
+    application.include_router(admin_router)
 
     return application
 
